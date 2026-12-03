@@ -594,4 +594,45 @@ class InDriveParserTest {
                 "na de las | Salinas, Ciudad de | México, CDMX) | Viaje",
         ), indrive))
     }
+
+    // While waiting (half-size reads), only a card or the request list may
+    // trigger the full-size read: map labels and chips alone don't.
+    @Test
+    fun `a card or the request list asks for the full-size read`() {
+        assertTrue(InDriveParser.mayShowCard(tehuacan))
+        assertTrue(InDriveParser.mayShowCard(listOf("Libre", "Solicitud de viaje", "7,1 km")))
+        assertTrue(InDriveParser.mayShowCard(listOf("eptar por MXN40")))
+        assertTrue(InDriveParser.mayShowCard(listOf("~5,2 km", "MXN45 O Precio justo")))
+    }
+
+    @Test
+    fun `the waiting map doesn't ask for the full-size read`() {
+        // On-device OCR of inDrive's waiting screen (Dec 3, 2026).
+        assertFalse(InDriveParser.mayShowCard(listOf(
+            "Libre", "Orelo", "deViajes", "Envíos", "57D", "Catedral d", "AKChalma Buenaventur",
+            "LA PIEDAD", "INDUSTRIAL", "CUAMATLA", "Luna Parc", "Cuautitlán", "Google", "6,9 km", "29 min",
+            // The bottom bar's tabs.
+            "Demanda", "Solicitudes de viaje", "Desempeño",
+        )))
+    }
+
+    // The user's live offer (Dec 3, 2026): for ~20 s OCR read the card's
+    // "~1,4 km" as "1.4 km", and "46 min" got paired with it as a map chip.
+    @Test
+    fun `a card distance that lost its tilde is still the pickup`() {
+        val lostTilde = listOf(
+            "Libre", "Solicitud de viaje", "1,4 km", "57D", "+", "Ecatepec", "Ciudad López", "de Morelos", "Mateos",
+            "B", "136D", "Google", "46 mind-de", "CBinaalhi", "1.4 km", "MXN175 O Precio justo", "Jimmy", "5.0 (4)",
+            "A Av. de las Flores K12 (INFONAVIT", "5 min", "Centro, 034)", "B IMSS Unidad Medicina Familiar",
+            "186 (Avenida Somex MZ 084, Los", "Reyes Ixtacala, Gustavo Baz", "Prada Los Reyes lxtacala,",
+            "Tlalnepantla, Méx.)", "Viaje", "Aceptar por MXN175", "Ofrece tu tarifa", "MXN193", "MXN206",
+        )
+        val offer = TripParser.parse(lostTilde, indrive)!!
+        val withTilde = TripParser.parse(lostTilde.map { if (it == "1.4 km") "~1,4 km" else it }, indrive)!!
+        assertEquals(175.0, offer.fare, 0.001)
+        assertEquals(1.4, offer.pickupKm, 0.001)
+        assertEquals(46.0, offer.tripMinutes, 0.001)
+        assertTrue(offer.estimated)
+        assertEquals(withTilde, offer)
+    }
 }

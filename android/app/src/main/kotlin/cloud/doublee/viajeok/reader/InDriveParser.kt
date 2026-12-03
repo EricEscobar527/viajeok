@@ -55,6 +55,9 @@ object InDriveParser {
 
     private fun cardDistIn(line: String) = cardDist.find(line) ?: cardDistLine.find(line)
 
+    // A line that is only a distance ("1.4 km"), for a card "~" OCR lost.
+    private val plainDistLine = Regex("""^(\d+(?:[.,]\d+)?)\s*(k(?:rn|[mn]{1,2})?|metros?|m)\.?$""", RegexOption.IGNORE_CASE)
+
     private class Chip(val minutes: Double?, val km: Double?)
 
     fun parse(texts: List<String>): TripOffer? {
@@ -78,6 +81,20 @@ object InDriveParser {
      */
     fun otherOffer(texts: List<String>, shown: TripOffer): Boolean =
         acceptFare(texts)?.let { it != shown.fare } == true
+
+    /**
+     * Whether an offer card (or the request list) may be on screen, from a
+     * cheap half-size read: then the screen is read again at full size for
+     * the map chips. Deliberately loose; a false "yes" only costs one more
+     * OCR pass, a false "no" would miss an offer.
+     */
+    fun mayShowCard(texts: List<String>): Boolean = texts.any { line ->
+        counterOffer.containsMatchIn(line) || acceptLine.containsMatchIn(line) || cardHint.containsMatchIn(line)
+    }
+
+    // "Solicitud de viaje" is the card's title; "Solicitudes de viaje" is a
+    // tab always shown at the bottom of the waiting screen, so it doesn't count.
+    private val cardHint = Regex("""solicitud(?!es)|aceptar|tarifa|precio\s*justo|MX\s*N|MX\s*\$|[~∼≈]\s*\d""", RegexOption.IGNORE_CASE)
 
     /** The fare on the "Aceptar por" button, or null if there's no offer card. */
     fun acceptFare(texts: List<String>): Double? = fare(texts.map { it.trim() })
@@ -110,10 +127,16 @@ object InDriveParser {
 
     /** Pickup and trip from the map chips, or null if they can't be told apart. */
     internal fun legs(clean: List<String>): InDriveLegs? {
-        val cardKm = clean.firstNotNullOfOrNull { cardDistIn(it) }?.let { km(it.groupValues[1], it.groupValues[2]) }
+        val tilde = clean.firstNotNullOfOrNull { cardDistIn(it) }
+        // OCR can also lose the "~" entirely ("1.4 km"): the card's distance
+        // is then the plain distance line right above the card's fare.
+        val fareAt = clean.indexOfFirst { cardFareLine.containsMatchIn(it) }
+        val plainAt = if (tilde == null && fareAt > 0 && plainDistLine.matches(clean[fareAt - 1])) fareAt - 1 else -1
+        val card = tilde ?: if (plainAt >= 0) plainDistLine.find(clean[plainAt]) else null
+        val cardKm = card?.let { km(it.groupValues[1], it.groupValues[2]) }
         val mapEnd = clean.indexOfFirst {
             cardDistIn(it) != null || cardFareLine.containsMatchIn(it) || acceptLine.containsMatchIn(it)
-        }.let { if (it < 0) clean.size else it }
+        }.let { if (it < 0) clean.size else it }.let { if (plainAt >= 0) minOf(it, plainAt) else it }
 
         val chips = mutableListOf<Chip>()
         var pendingMinutes: Double? = null

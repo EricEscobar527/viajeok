@@ -81,6 +81,16 @@ android {
     }
 }
 
+// Release is for phones only: x86_64 (emulators, Chromebooks) makes the
+// universal APK ~23 MB bigger (Flutter + ML Kit OCR). Debug keeps it for
+// emulators. ndk.abiFilters in the release buildType is overridden by the
+// Flutter plugin, so the libraries are dropped at packaging instead.
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.packaging.jniLibs.excludes.add("lib/x86_64/**")
+    }
+}
+
 // A release without Meta's client token would crash the SDK's auto-init.
 gradle.taskGraph.whenReady {
     val releasing = allTasks.any { it.project == project && it.name.contains("Release") }

@@ -131,7 +131,16 @@ class TripReaderService : AccessibilityService() {
 
     // Busy or rate-limited reads are simply skipped; the next poll retries.
     private fun scanWithOcr() {
-        val started = ocr.read(exclude = overlay.screenBounds(), fullSize = frontPackage in FULL_SIZE_OCR) { lines ->
+        // inDrive needs full size for its small map chips, but only once a
+        // card may be on screen: while the driver waits, a half-size read
+        // (like DiDi's, about a third of the CPU) is enough to see one
+        // appear. With a popup up, every read is full size, as before.
+        val cheapFirst = frontPackage == ReaderState.INDRIVE_DRIVER && currentOffer == null
+        val started = ocr.read(
+            exclude = overlay.screenBounds(),
+            fullSize = frontPackage in FULL_SIZE_OCR && !cheapFirst,
+            fullIf = if (cheapFirst) InDriveParser::mayShowCard else null,
+        ) { lines ->
             val offer = TripParser.parse(lines, frontPackage)
             if (debug) Log.d(TAG, "ocr lines(${lines.size})=${lines.joinToString(" | ")} offer=$offer")
             when {
@@ -232,6 +241,29 @@ class TripReaderService : AccessibilityService() {
         overlay.hide()
         currentOffer = null
         disableSelf()
+    }
+
+    /**
+     * Debug builds only: reads the screen exactly like a live poll of [app]
+     * would (screenshot, crop, scaling, OCR, parser, popup), for a replayed
+     * screenshot shown by DebugOfferActivity. The lines are logged as
+     * "ocr lines(...)" by [scanWithOcr].
+     */
+    fun readScreenForDebug(app: String) {
+        if (!debug) return
+        handler.post {
+            hide.run()
+            frontPackage = app
+            if (!ocr.isSupported) return@post
+            scanWithOcrForDebug(attempts = 5)
+        }
+    }
+
+    private fun scanWithOcrForDebug(attempts: Int) {
+        val before = ReadStats.shots
+        scanWithOcr()
+        // Rate-limited or busy: try again shortly.
+        if (ReadStats.shots == before && attempts > 0) handler.postDelayed({ scanWithOcrForDebug(attempts - 1) }, 600)
     }
 
     /** Debug builds only: the replayed screenshot left the screen. */

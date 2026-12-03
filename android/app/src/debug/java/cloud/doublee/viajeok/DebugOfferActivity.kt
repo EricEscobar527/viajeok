@@ -21,7 +21,9 @@ import java.io.File
  *   adb shell am start -n cloud.doublee.viajeok/.DebugOfferActivity --es image card.jpg --es app didi
  *
  * `app` (didi | uber | rappi | indrive, default uber) picks the card format and
- * where the popup is placed.
+ * where the popup is placed. `--ez live true` reads a real screenshot of the
+ * shown image the way a live poll does (crop and scaling included), instead
+ * of OCR on the file.
  * The result is logged under the ViajeOK tag. Needs the accessibility
  * service enabled (the popup is drawn by it).
  */
@@ -69,10 +71,17 @@ class DebugOfferActivity : Activity() {
             "indrive" -> ReaderState.INDRIVE_DRIVER
             else -> ReaderState.UBER_DRIVER
         }
+        // --ez live true: take a real screenshot of the image once it's drawn
+        // and read it exactly like a live poll (crop, scaling, OCR, popup).
+        if (intent.getBooleanExtra("live", false)) {
+            window.decorView.postDelayed({ service.readScreenForDebug(app) }, LIVE_DELAY_MS)
+            return
+        }
         service.analyzeForDebug(bitmap, app) { Log.d(TAG, "debug-image result $name: $it") }
     }
 
     private companion object {
         const val TAG = "ViajeOK"
+        const val LIVE_DELAY_MS = 900L
     }
 }

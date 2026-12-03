@@ -55,9 +55,18 @@ class ScreenOcr(private val service: AccessibilityService, private val debug: Bo
      * is already in flight or Android's ~1/s screenshot limit would hit.
      * Lines overlapping [exclude] (screen coordinates; our own popup) are
      * dropped. [fullSize] skips the usual half-size scaling, for cards with
-     * small text (Rappi's distance chip).
+     * small text (Rappi's distance chip). With [fullIf], the screenshot is
+     * read at half size first and, only if [fullIf] accepts those lines,
+     * the same screenshot is read again at full size (inDrive: a card's
+     * small map chips need full size, but seeing that a card is there
+     * doesn't, and most reads find none).
      */
-    fun read(exclude: Rect? = null, fullSize: Boolean = false, onLines: (List<String>) -> Unit): Boolean {
+    fun read(
+        exclude: Rect? = null,
+        fullSize: Boolean = false,
+        fullIf: ((List<String>) -> Boolean)? = null,
+        onLines: (List<String>) -> Unit,
+    ): Boolean {
         val now = System.currentTimeMillis()
         if (recognizer == null && now - lastInitAt > RETRY_INIT_MS) initRecognizer()
         if (!isSupported) {
@@ -77,31 +86,51 @@ class ScreenOcr(private val service: AccessibilityService, private val debug: Bo
         if (now - lastShotAt < MIN_INTERVAL_MS) return false
         busy = true
         lastShotAt = System.currentTimeMillis()
-        scale = if (fullSize) 1 else SCALE
         ReadStats.shots++
         val mine = ++generation
-        capture { bitmap ->
+        val keepFull = !fullSize && fullIf != null
+        capture(fullSize, keepFull) { shot ->
             // Given up on after BUSY_TIMEOUT_MS: a newer capture owns `busy`.
             if (mine != generation) {
-                bitmap?.recycle()
+                shot?.recycle()
                 return@capture
             }
-            if (bitmap == null) {
+            if (shot == null) {
                 busy = false
                 onLines(emptyList())
                 return@capture
             }
-            if (debug) saveForDebug(bitmap)
-            recognize(bitmap, exclude?.let { toImage(it, bitmap) }) { lines ->
-                bitmap.recycle()
-                if (mine != generation) return@recognize
+            fun finish(lines: List<String>) {
+                if (mine != generation) return
                 busy = false
                 ReadStats.lastLines = lines.size
                 if (lines.isEmpty()) ReadStats.noText++
                 onLines(lines)
             }
+            if (debug) saveForDebug(shot.full ?: shot.image)
+            recognize(shot.image, exclude?.let { toImage(it, shot.image, shot.scale) }) { lines ->
+                shot.image.recycle()
+                val full = shot.full
+                if (full == null || mine != generation || fullIf?.invoke(lines) != true) {
+                    full?.recycle()
+                    return@recognize finish(lines)
+                }
+                if (debug) Log.d(TAG, "ocr full-size pass")
+                recognize(full, exclude?.let { toImage(it, full, 1) }) { fullLines ->
+                    full.recycle()
+                    finish(fullLines)
+                }
+            }
         }
         return true
+    }
+
+    /** A capture ready for OCR at [scale]; [full] is the unscaled one, if kept. */
+    private class Shot(val image: Bitmap, val scale: Int, val full: Bitmap?) {
+        fun recycle() {
+            image.recycle()
+            full?.recycle()
+        }
     }
 
     /** OCR of an already captured image; lines overlapping [skip] are dropped. */
@@ -123,7 +152,7 @@ class ScreenOcr(private val service: AccessibilityService, private val debug: Bo
     }
 
     @RequiresApi(Build.VERSION_CODES.R)
-    private fun capture(onBitmap: (Bitmap?) -> Unit) {
+    private fun capture(fullSize: Boolean, keepFull: Boolean, onShot: (Shot?) -> Unit) {
         service.takeScreenshot(
             Display.DEFAULT_DISPLAY,
             service.mainExecutor,
@@ -134,7 +163,7 @@ class ScreenOcr(private val service: AccessibilityService, private val debug: Bo
                     if (hw == null) {
                         ReadStats.shotFailures++
                         ReadStats.lastFailCode = -1
-                        return onBitmap(null)
+                        return onShot(null)
                     }
                     // Skip the status bar. Our own popup is removed by bounds
                     // instead, since tall cards (Uber) start near the top.
@@ -144,19 +173,26 @@ class ScreenOcr(private val service: AccessibilityService, private val debug: Bo
                     hw.recycle()
                     // Half resolution is plenty for DiDi's and Uber's large
                     // text and keeps OCR cheap enough to run every poll.
+                    // Cropped and scaled in one step: no full-size copy
+                    // (~14 MB per read) is made just to be thrown away.
+                    if (!fullSize && !keepFull) {
+                        val half = android.graphics.Matrix().apply { setScale(1f / SCALE, 1f / SCALE) }
+                        val small = Bitmap.createBitmap(soft, 0, top, soft.width, soft.height - top, half, true)
+                        if (small !== soft) soft.recycle()
+                        return onShot(Shot(small, SCALE, null))
+                    }
                     val cropped = Bitmap.createBitmap(soft, 0, top, soft.width, soft.height - top)
                     if (cropped !== soft) soft.recycle()
-                    if (scale == 1) return onBitmap(cropped)
-                    val small = Bitmap.createScaledBitmap(cropped, cropped.width / scale, cropped.height / scale, true)
-                    cropped.recycle()
-                    onBitmap(small)
+                    if (fullSize) return onShot(Shot(cropped, 1, null))
+                    val small = Bitmap.createScaledBitmap(cropped, cropped.width / SCALE, cropped.height / SCALE, true)
+                    onShot(Shot(small, SCALE, cropped))
                 }
 
                 override fun onFailure(errorCode: Int) {
                     Log.w(TAG, "screenshot failed: $errorCode")
                     ReadStats.shotFailures++
                     ReadStats.lastFailCode = errorCode
-                    onBitmap(null)
+                    onShot(null)
                 }
             },
         )
@@ -164,9 +200,8 @@ class ScreenOcr(private val service: AccessibilityService, private val debug: Bo
 
     // Screen coordinates → the cropped, scaled image's coordinates.
     private var cropTopPx = 0
-    private var scale = SCALE
 
-    private fun toImage(r: Rect, bitmap: Bitmap) =
+    private fun toImage(r: Rect, bitmap: Bitmap, scale: Int) =
         Rect(r.left / scale, (r.top - cropTopPx) / scale, r.right / scale, (r.bottom - cropTopPx) / scale)
             .takeIf { it.bottom > 0 && it.top < bitmap.height }
 
