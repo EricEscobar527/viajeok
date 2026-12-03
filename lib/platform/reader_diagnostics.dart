@@ -21,7 +21,28 @@ class ReaderDiagnostics {
     this.lastRideApp,
     this.lastRideAppAt,
     this.lastOfferAt,
+    this.readsSince,
+    this.shots = 0,
+    this.shotFailures = 0,
+    this.lastFailCode,
+    this.noText = 0,
+    this.unrecognized = 0,
+    this.offers = 0,
+    this.lastLines = 0,
+    this.ocrUnavailable = false,
   });
+
+  /// Screen reading since the service last started (ReadStats.kt): counts
+  /// and Android's error code only. [readsSince] is null if it never ran.
+  final DateTime? readsSince;
+  final int shots;
+  final int shotFailures;
+  final int? lastFailCode;
+  final int noText;
+  final int unrecognized;
+  final int offers;
+  final int lastLines;
+  final bool ocrUnavailable;
 
   /// "Lectura de pantalla" switched on in Android's accessibility settings.
   final bool serviceEnabled;
@@ -75,6 +96,8 @@ class ReaderDiagnostics {
       return ms > 0 ? DateTime.fromMillisecondsSinceEpoch(ms) : null;
     }
 
+    int count(String key) => (m[key] as num?)?.toInt() ?? 0;
+
     return ReaderDiagnostics(
       serviceEnabled: m['serviceEnabled'] == true,
       serviceConnected: m['serviceConnected'] == true,
@@ -89,6 +112,15 @@ class ReaderDiagnostics {
       lastRideApp: m['lastRideApp'] as String?,
       lastRideAppAt: time('lastRideAppAt'),
       lastOfferAt: time('lastOfferAt'),
+      readsSince: time('readsSince'),
+      shots: count('shots'),
+      shotFailures: count('shotFailures'),
+      lastFailCode: (m['lastFailCode'] as num?)?.toInt(),
+      noText: count('noText'),
+      unrecognized: count('unrecognized'),
+      offers: count('offers'),
+      lastLines: count('lastLines'),
+      ocrUnavailable: m['ocrUnavailable'] == true,
     );
   }
 
@@ -129,6 +161,13 @@ class ReaderDiagnostics {
       'Apps: ${app('DiDi', didi)} · ${app('Uber', uber)} · ${app('Rappi', rappi)}',
       'Última app de viajes vista: $seen',
       'Última oferta leída: ${ago(lastOfferAt)}',
+      if (ocrUnavailable) 'Lector de texto: NO DISPONIBLE en este celular',
+      if (readsSince != null)
+        'Lecturas de pantalla (${ago(readsSince).replaceFirst('hace', 'desde hace')}): '
+            '$shots · capturas fallidas: $shotFailures'
+            '${lastFailCode != null ? ' (código $lastFailCode)' : ''}'
+            ' · sin texto: $noText · parecidas a oferta sin reconocer: $unrecognized'
+            ' · ofertas leídas: $offers · líneas en la última: $lastLines',
     ].join('\n');
   }
 }

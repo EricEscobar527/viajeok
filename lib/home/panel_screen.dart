@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../billing/subscription_controller.dart';
@@ -70,6 +72,7 @@ class _PanelScreenState extends State<PanelScreen> with WidgetsBindingObserver {
         await TripReader.pushConfig(prefs);
         await TripReader.setRunning(true);
         running = await TripReader.isRunning();
+        if (running) unawaited(_showSample());
       }
     }
     final diag = await ReaderDiagnostics.load();
@@ -87,6 +90,18 @@ class _PanelScreenState extends State<PanelScreen> with WidgetsBindingObserver {
       Future<void>.delayed(const Duration(seconds: 3), () {
         if (mounted) _refresh();
       });
+    }
+  }
+
+  /// Once, right after setup: an example popup, so the user sees what
+  /// ViajeOK does before the first real offer. Android binds the service a
+  /// moment after it's switched on, so it's retried for a few seconds.
+  Future<void> _showSample() async {
+    final label = AppLocalizations.of(context).sampleAlertLabel;
+    for (var i = 0; i < 6; i++) {
+      if (await TripReader.showSampleAlert(label)) return;
+      await Future<void>.delayed(const Duration(seconds: 1));
+      if (!mounted) return;
     }
   }
 
@@ -203,7 +218,7 @@ class _PanelScreenState extends State<PanelScreen> with WidgetsBindingObserver {
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       children: [
         _running
-            ? _RunningCard(onStop: _toggle)
+            ? _RunningCard(onStop: _toggle, working: _diag?.lastOfferAt != null)
             : _StartButton(onStart: _toggle),
         if (warning != null) ...[const SizedBox(height: 12), warning],
         if (_serviceEnabled) ...[
@@ -481,9 +496,12 @@ class _StartButton extends StatelessWidget {
 
 /// Running state: status line plus an outlined stop button.
 class _RunningCard extends StatelessWidget {
-  const _RunningCard({required this.onStop});
+  const _RunningCard({required this.onStop, required this.working});
 
   final VoidCallback onStop;
+
+  /// An offer has been read at least once on this phone.
+  final bool working;
 
   @override
   Widget build(BuildContext context) {
@@ -510,7 +528,7 @@ class _RunningCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            t.panelHintRunning,
+            working ? t.panelHintWorking : t.panelHintRunning,
             style: const TextStyle(color: AppColors.textSecondary),
           ),
           const SizedBox(height: 16),

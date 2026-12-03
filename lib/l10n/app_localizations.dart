@@ -185,8 +185,20 @@ abstract class AppLocalizations {
   /// No description provided for @panelHintRunning.
   ///
   /// In es, this message translates to:
-  /// **'Abre DiDi, Uber o Rappi y espera tus ofertas.'**
+  /// **'Abre DiDi, Uber o Rappi. Aquí te confirmamos cuando leamos tu primera oferta.'**
   String get panelHintRunning;
+
+  /// No description provided for @panelHintWorking.
+  ///
+  /// In es, this message translates to:
+  /// **'✓ Funcionando: ya leímos tu primera oferta.'**
+  String get panelHintWorking;
+
+  /// No description provided for @sampleAlertLabel.
+  ///
+  /// In es, this message translates to:
+  /// **'Ejemplo · así te saldrá en cada oferta'**
+  String get sampleAlertLabel;
 
   /// No description provided for @filtersTitle.
   ///

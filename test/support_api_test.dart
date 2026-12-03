@@ -97,6 +97,35 @@ void main() {
     );
     expect(message, contains('Última app de viajes vista: Uber, hace 5 min'));
     expect(message, contains('Última oferta leída: nunca'));
+    // No reading stats yet: the service never started.
+    expect(message, isNot(contains('Lecturas de pantalla')));
+  });
+
+  test('diagnostics include the screen reading counts', () {
+    final now = DateTime(2026, 12, 1, 12);
+    final diag = ReaderDiagnostics.fromMap({
+      'serviceEnabled': true,
+      'serviceConnected': true,
+      'running': true,
+      'readsSince': now
+          .subtract(const Duration(minutes: 35))
+          .millisecondsSinceEpoch,
+      'shots': 40,
+      'shotFailures': 40,
+      'lastFailCode': 5,
+      'noText': 0,
+      'unrecognized': 0,
+      'offers': 0,
+      'lastLines': 0,
+    });
+    expect(
+      diag.describe(now),
+      contains(
+        'Lecturas de pantalla (desde hace 35 min): 40 · capturas fallidas: 40 '
+        '(código 5) · sin texto: 0 · parecidas a oferta sin reconocer: 0 · '
+        'ofertas leídas: 0 · líneas en la última: 0',
+      ),
+    );
   });
 
   test('no message field when there is nothing to say', () {

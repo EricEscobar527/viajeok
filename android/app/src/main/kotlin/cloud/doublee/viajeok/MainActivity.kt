@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import cloud.doublee.viajeok.reader.ReadStats
 import cloud.doublee.viajeok.reader.ReaderState
 import cloud.doublee.viajeok.reader.TripReaderService
 import io.flutter.embedding.android.FlutterActivity
@@ -69,6 +70,12 @@ class MainActivity : FlutterActivity() {
                     "deviceInfo" -> result.success(deviceInfo())
                     // State of the reader, also attached to support reports.
                     "diagnostics" -> result.success(diagnostics(reader))
+                    // false until Android has bound the service; Dart retries.
+                    "showSampleAlert" -> {
+                        val service = TripReaderService.instance
+                        service?.showSample(call.arguments as String)
+                        result.success(service != null)
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -114,6 +121,16 @@ class MainActivity : FlutterActivity() {
             "lastRideApp" to reader.lastRideApp,
             "lastRideAppAt" to reader.lastRideAppAt,
             "lastOfferAt" to reader.lastOfferAt,
+            // Screen reading since the service started (ReadStats).
+            "readsSince" to ReadStats.since,
+            "shots" to ReadStats.shots,
+            "shotFailures" to ReadStats.shotFailures,
+            "lastFailCode" to ReadStats.lastFailCode,
+            "noText" to ReadStats.noText,
+            "unrecognized" to ReadStats.unrecognized,
+            "offers" to ReadStats.offers,
+            "lastLines" to ReadStats.lastLines,
+            "ocrUnavailable" to ReadStats.ocrUnavailable,
         )
     }
 

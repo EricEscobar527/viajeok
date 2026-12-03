@@ -66,7 +66,9 @@ class TripReaderService : AccessibilityService() {
         state = ReaderState(this)
         overlay = TripOverlay(this)
         debug = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+        ReadStats.reset()
         ocr = ScreenOcr(this, debug)
+        Log.i(TAG, "reader connected, ocr supported=${ocr.isSupported}")
         getSharedPreferences("trip_reader", Context.MODE_PRIVATE)
             .registerOnSharedPreferenceChangeListener(prefsListener)
     }
@@ -129,7 +131,7 @@ class TripReaderService : AccessibilityService() {
 
     // Busy or rate-limited reads are simply skipped; the next poll retries.
     private fun scanWithOcr() {
-        ocr.read(exclude = overlay.screenBounds(), fullSize = frontPackage == ReaderState.RAPPI_COURIER) { lines ->
+        val started = ocr.read(exclude = overlay.screenBounds(), fullSize = frontPackage == ReaderState.RAPPI_COURIER) { lines ->
             val offer = TripParser.parse(lines, frontPackage)
             if (debug) Log.d(TAG, "ocr lines(${lines.size})=${lines.joinToString(" | ")} offer=$offer")
             when {
@@ -138,9 +140,13 @@ class TripReaderService : AccessibilityService() {
                 // legs still on screen means it's the same offer.
                 currentOffer?.legs == TripParser.legs(lines, frontPackage) && currentOffer != null ->
                     offerStillVisible()
-                else -> offerGone()
+                else -> {
+                    if (TripParser.looksLikeOffer(lines, frontPackage)) ReadStats.unrecognized++
+                    offerGone()
+                }
             }
         }
+        if (debug && !started) Log.v(TAG, "ocr not started (busy or too soon)")
     }
 
     private fun queueScan(delay: Long) {
@@ -171,6 +177,7 @@ class TripReaderService : AccessibilityService() {
         if (offer.legs != currentOffer?.legs) {
             currentOffer = offer
             state.lastOfferAt = System.currentTimeMillis()
+            ReadStats.offers++
             val failed = TripEvaluator.failed(offer, state.filters)
             // Picked once per offer, so later polls of it keep the same text.
             overlay.show(offer, failed, frontPackage, state.labelFor(failed.isEmpty()))
@@ -195,6 +202,20 @@ class TripReaderService : AccessibilityService() {
                 overlay.hide()
             }
             onResult("offer=$offer failed=$failed")
+        }
+    }
+
+    /**
+     * Once, right after setup: a made-up green popup labeled as an example,
+     * so new users see what ViajeOK does before their first real offer.
+     */
+    fun showSample(label: String) {
+        handler.post {
+            if (currentOffer != null) return@post
+            val sample = TripOffer(fare = 85.0, pickupMinutes = 4.0, pickupKm = 1.5, tripMinutes = 16.0, tripKm = 8.5)
+            overlay.show(sample, emptyList(), null, label)
+            hidePending = true
+            handler.postDelayed(hide, SAMPLE_MS)
         }
     }
 
@@ -250,6 +271,7 @@ class TripReaderService : AccessibilityService() {
         private const val MAX_DEPTH = 40
         private const val POLL_MS = 1200L
         private const val NOTE_EVERY_MS = 30_000L
+        private const val SAMPLE_MS = 6000L
 
         /** The running service, for the debug-only image check. */
         var instance: TripReaderService? = null

@@ -23,12 +23,29 @@ class ScreenOcr(private val service: AccessibilityService, private val debug: Bo
     // If ML Kit can't start (it once crashed here in release builds when R8
     // stripped its internals), OCR is just unavailable: the service keeps
     // running instead of taking the whole app down with it.
-    private val recognizer: TextRecognizer? = runCatching {
-        MlKitContext.initializeIfNeeded(service.applicationContext)
-        TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-    }.onFailure { Log.e(TAG, "OCR unavailable", it) }.getOrNull()
+    // If it fails, it's retried every RETRY_INIT_MS instead of leaving
+    // reading off until the service restarts.
+    private var recognizer: TextRecognizer? = null
+    private var lastInitAt = 0L
+
+    private fun initRecognizer() {
+        lastInitAt = System.currentTimeMillis()
+        recognizer = runCatching {
+            MlKitContext.initializeIfNeeded(service.applicationContext)
+            TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        }.onFailure { Log.e(TAG, "OCR unavailable", it) }.getOrNull()
+        ReadStats.ocrUnavailable = recognizer == null
+    }
+
+    init {
+        initRecognizer()
+    }
+
     private var busy = false
     private var lastShotAt = 0L
+
+    /** Bumped per capture, so a late answer from one given up on is ignored. */
+    private var generation = 0
 
     val isSupported get() = recognizer != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
 
@@ -41,12 +58,34 @@ class ScreenOcr(private val service: AccessibilityService, private val debug: Bo
      * small text (Rappi's distance chip).
      */
     fun read(exclude: Rect? = null, fullSize: Boolean = false, onLines: (List<String>) -> Unit): Boolean {
-        if (!isSupported || busy) return false
-        if (System.currentTimeMillis() - lastShotAt < MIN_INTERVAL_MS) return false
+        val now = System.currentTimeMillis()
+        if (recognizer == null && now - lastInitAt > RETRY_INIT_MS) initRecognizer()
+        if (!isSupported) {
+            if (debug) Log.d(TAG, "ocr skipped: unsupported (recognizer=${recognizer != null})")
+            return false
+        }
+        // A capture or OCR whose callback never came back would leave
+        // `busy` set forever and silently stop all reading; give it up.
+        if (busy && now - lastShotAt > BUSY_TIMEOUT_MS) {
+            Log.w(TAG, "ocr stuck for ${now - lastShotAt} ms; retrying")
+            busy = false
+            generation++
+            ReadStats.shotFailures++
+            ReadStats.lastFailCode = STUCK_CODE
+        }
+        if (busy) return false
+        if (now - lastShotAt < MIN_INTERVAL_MS) return false
         busy = true
         lastShotAt = System.currentTimeMillis()
         scale = if (fullSize) 1 else SCALE
+        ReadStats.shots++
+        val mine = ++generation
         capture { bitmap ->
+            // Given up on after BUSY_TIMEOUT_MS: a newer capture owns `busy`.
+            if (mine != generation) {
+                bitmap?.recycle()
+                return@capture
+            }
             if (bitmap == null) {
                 busy = false
                 onLines(emptyList())
@@ -55,7 +94,10 @@ class ScreenOcr(private val service: AccessibilityService, private val debug: Bo
             if (debug) saveForDebug(bitmap)
             recognize(bitmap, exclude?.let { toImage(it, bitmap) }) { lines ->
                 bitmap.recycle()
+                if (mine != generation) return@recognize
                 busy = false
+                ReadStats.lastLines = lines.size
+                if (lines.isEmpty()) ReadStats.noText++
                 onLines(lines)
             }
         }
@@ -89,7 +131,11 @@ class ScreenOcr(private val service: AccessibilityService, private val debug: Bo
                 override fun onSuccess(shot: AccessibilityService.ScreenshotResult) {
                     val hw = Bitmap.wrapHardwareBuffer(shot.hardwareBuffer, shot.colorSpace)
                     shot.hardwareBuffer.close()
-                    if (hw == null) return onBitmap(null)
+                    if (hw == null) {
+                        ReadStats.shotFailures++
+                        ReadStats.lastFailCode = -1
+                        return onBitmap(null)
+                    }
                     // Skip the status bar. Our own popup is removed by bounds
                     // instead, since tall cards (Uber) start near the top.
                     val top = (hw.height * CROP_TOP).toInt()
@@ -108,6 +154,8 @@ class ScreenOcr(private val service: AccessibilityService, private val debug: Bo
 
                 override fun onFailure(errorCode: Int) {
                     Log.w(TAG, "screenshot failed: $errorCode")
+                    ReadStats.shotFailures++
+                    ReadStats.lastFailCode = errorCode
                     onBitmap(null)
                 }
             },
@@ -142,6 +190,11 @@ class ScreenOcr(private val service: AccessibilityService, private val debug: Bo
     private companion object {
         const val TAG = "ViajeOK"
         const val MIN_INTERVAL_MS = 1000L
+        const val BUSY_TIMEOUT_MS = 5000L
+        const val RETRY_INIT_MS = 30_000L
+
+        /** ReadStats.lastFailCode for a capture/OCR that never answered. */
+        const val STUCK_CODE = -2
         const val CROP_TOP = 0.05
         const val SCALE = 2
         const val KEEP_DEBUG_SHOTS = 40

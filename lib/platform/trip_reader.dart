@@ -70,6 +70,13 @@ abstract final class TripReader {
     );
   }
 
+  /// Shows the one-time example popup with [label]; false while Android
+  /// hasn't bound the service yet (try again shortly).
+  static Future<bool> showSampleAlert(String label) async {
+    if (!Platform.isAndroid) return false;
+    return await _channel.invokeMethod<bool>('showSampleAlert', label) ?? false;
+  }
+
   /// Android's page for this app (Batería, Inicio automático, …).
   static Future<void> openAppSettings() async {
     if (!Platform.isAndroid) return;

@@ -97,6 +97,14 @@ object TripParser {
     fun parse(texts: List<String>, app: String?): TripOffer? =
         if (app == ReaderState.RAPPI_COURIER) parseRappi(texts) else parse(texts)
 
+    /**
+     * For support diagnostics: text that has an offer's shape (its legs or
+     * an accept button) whether or not it parsed, so "read but not
+     * recognized" can be told apart from an idle screen.
+     */
+    fun looksLikeOffer(texts: List<String>, app: String?): Boolean =
+        legs(texts, app) != null || texts.any { acceptButton.containsMatchIn(it) }
+
     /** [legs] for [app]'s screen. */
     fun legs(texts: List<String>, app: String?): TripLegs? =
         if (app == ReaderState.RAPPI_COURIER) rappiLegs(texts) else legs(texts)

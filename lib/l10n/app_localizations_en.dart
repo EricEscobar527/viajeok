@@ -57,7 +57,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get panelHintRunning =>
-      'Open DiDi, Uber or Rappi and wait for your offers.';
+      'Open DiDi, Uber or Rappi. We\'ll confirm here when we read your first offer.';
+
+  @override
+  String get panelHintWorking => '✓ Working: we\'ve read your first offer.';
+
+  @override
+  String get sampleAlertLabel => 'Example · this is how every offer will look';
 
   @override
   String get filtersTitle => 'My minimums';
