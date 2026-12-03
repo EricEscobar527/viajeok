@@ -63,6 +63,7 @@ void main() {
       'didi': null,
       'uber': '4.512.10001',
       'rappi': null,
+      'indrive': null,
       'lastRideApp': 'com.ubercab.driver',
       'lastRideAppAt': now
           .subtract(const Duration(minutes: 5))
@@ -92,7 +93,8 @@ void main() {
     expect(
       message,
       contains(
-        'Apps: DiDi no instalada · Uber 4.512.10001 · Rappi no instalada',
+        'Apps: DiDi no instalada · Uber 4.512.10001 · Rappi no instalada'
+        ' · inDrive no instalada',
       ),
     );
     expect(message, contains('Última app de viajes vista: Uber, hace 5 min'));

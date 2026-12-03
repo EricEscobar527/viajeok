@@ -16,10 +16,11 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get welcomeText =>
-      'Te decimos al instante si una oferta de DiDi, Uber o Rappi te conviene.';
+      'Te decimos al instante si una oferta de DiDi, Uber, Rappi o inDrive te conviene.';
 
   @override
-  String get featureReadTitle => 'Lee cada oferta de DiDi, Uber y Rappi';
+  String get featureReadTitle =>
+      'Lee cada oferta de DiDi, Uber, Rappi e inDrive';
 
   @override
   String get featureReadText =>
@@ -51,14 +52,14 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get panelHintIdle =>
-      'Después abre DiDi, Uber o Rappi; te avisamos en cada oferta.';
+      'Después abre DiDi, Uber, Rappi o inDrive; te avisamos en cada oferta.';
 
   @override
   String get panelRunning => 'Analizando ofertas';
 
   @override
   String get panelHintRunning =>
-      'Abre DiDi, Uber o Rappi. Aquí te confirmamos cuando leamos tu primera oferta.';
+      'Abre DiDi, Uber, Rappi o inDrive. Aquí te confirmamos cuando leamos tu primera oferta.';
 
   @override
   String get panelHintWorking => '✓ Funcionando: ya leímos tu primera oferta.';
@@ -126,7 +127,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get supportIssueAlertNotShown =>
-      'No sale la alerta en DiDi, Uber o Rappi aunque ViajeOK está encendido';
+      'No sale la alerta en DiDi, Uber, Rappi o inDrive aunque ViajeOK está encendido';
 
   @override
   String get supportIssueOther => 'Otro problema';
@@ -303,21 +304,21 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get disclosureIntro =>
-      'ViajeOK usa el Servicio de Accesibilidad de Android para leer la información de las ofertas de viaje que aparecen en tu pantalla en Uber, DiDi y Rappi.';
+      'ViajeOK usa el Servicio de Accesibilidad de Android para leer la información de las ofertas de viaje que aparecen en tu pantalla en Uber, DiDi, Rappi e inDrive.';
 
   @override
   String get disclosureDataTitle => 'Qué datos lee';
 
   @override
   String get disclosureDataText =>
-      'Mientras el análisis está activo y Uber, DiDi o Rappi están en pantalla, ViajeOK captura y procesa en tu teléfono la pantalla de esas apps para extraer los datos de la oferta de viaje: tarifa, distancia, tiempo estimado y zona de origen y destino. Todo lo demás que aparezca en la pantalla se descarta. No captura otras apps.';
+      'Mientras el análisis está activo y Uber, DiDi, Rappi o inDrive están en pantalla, ViajeOK captura y procesa en tu teléfono la pantalla de esas apps para extraer los datos de la oferta de viaje: tarifa, distancia, tiempo estimado y zona de origen y destino. Todo lo demás que aparezca en la pantalla se descarta. No captura otras apps.';
 
   @override
   String get disclosureUseTitle => 'Para qué los usa';
 
   @override
   String get disclosureUseText =>
-      'Para calcular al instante cuánto ganarías por kilómetro y mostrarte si el viaje te conviene según tus criterios. ViajeOK no acepta, rechaza ni toca nada en Uber, DiDi o Rappi; la decisión siempre es tuya.';
+      'Para calcular al instante cuánto ganarías por kilómetro y mostrarte si el viaje te conviene según tus criterios. ViajeOK no acepta, rechaza ni toca nada en Uber, DiDi, Rappi o inDrive; la decisión siempre es tuya.';
 
   @override
   String get disclosureStorageTitle => 'Si se guardan o comparten';
@@ -351,7 +352,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get subFeatureAnalysisText =>
-      'Verde o roja sobre DiDi, Uber y Rappi, según tus mínimos.';
+      'Verde o roja sobre DiDi, Uber, Rappi e inDrive, según tus mínimos.';
 
   @override
   String get subFeatureFilters => 'Tus mínimos';

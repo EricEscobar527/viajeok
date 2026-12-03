@@ -78,8 +78,10 @@ class TripOverlay(private val context: Context) {
             }
             // Kept short: it sits at the very top so it doesn't cover the
             // ride app's card, which on Uber can start near the top.
-            // Rappi gives no time, so there's no $/h to show.
-            val rates = if (offer.hasTime) "${money(offer.perKm)}/km  ·  ${money(offer.perHour)}/h" else "${money(offer.perKm)}/km"
+            // Rappi gives no time, so there's no $/h to show. "≈": inDrive
+            // hid part of the route and it was estimated.
+            val rates = (if (offer.estimated) "≈ " else "") +
+                if (offer.hasTime) "${money(offer.perKm)}/km  ·  ${money(offer.perHour)}/h" else "${money(offer.perKm)}/km"
             addView(text(rates, 18f, color, bold = true))
             addView(detailView)
         }

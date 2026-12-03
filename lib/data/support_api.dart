@@ -30,6 +30,7 @@ enum RideApp {
   didi('DiDi'),
   uber('Uber'),
   rappi('Rappi'),
+  indrive('inDrive'),
   other('Otra');
 
   const RideApp(this.label);

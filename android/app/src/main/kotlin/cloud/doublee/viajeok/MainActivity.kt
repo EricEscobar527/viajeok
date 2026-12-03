@@ -118,6 +118,7 @@ class MainActivity : FlutterActivity() {
             "didi" to version(ReaderState.DIDI_DRIVER),
             "uber" to version(ReaderState.UBER_DRIVER),
             "rappi" to version(ReaderState.RAPPI_COURIER),
+            "indrive" to version(ReaderState.INDRIVE_DRIVER),
             "lastRideApp" to reader.lastRideApp,
             "lastRideAppAt" to reader.lastRideAppAt,
             "lastOfferAt" to reader.lastOfferAt,

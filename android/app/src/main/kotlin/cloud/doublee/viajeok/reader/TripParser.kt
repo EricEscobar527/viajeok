@@ -4,7 +4,8 @@ package cloud.doublee.viajeok.reader
  * A trip offer as read from the DiDi/Uber/Rappi screen. Uber deliveries
  * and Rappi only give a combined distance, so [hasPickup] is false there
  * and the pickup fields are 0. Rappi shows no time at all, so [hasTime] is
- * false and $/h can't be known.
+ * false and $/h can't be known. On inDrive a time or distance hidden by
+ * the card is estimated; then [estimated] is true and the popup says "≈".
  */
 data class TripOffer(
     val fare: Double,
@@ -14,6 +15,7 @@ data class TripOffer(
     val tripKm: Double,
     val hasPickup: Boolean = true,
     val hasTime: Boolean = true,
+    val estimated: Boolean = false,
 ) {
     // The driver isn't paid for driving to the passenger, so pickup counts too.
     val totalKm get() = pickupKm + tripKm
@@ -46,6 +48,7 @@ data class TripLegs(
  * - Rappi (SoyRappi), read by [parseRappi] only: "Nuevo pedido" / "Aceptar
  *   pedido", "$24.00", the route's total "2.4 km" (alone or "$51.00 9.1 km"),
  *   no time.
+ * - inDrive: read by [InDriveParser] only (see there).
  *
  * Two legs mean pickup then trip; a single "Total" leg covers everything.
  */
@@ -93,9 +96,43 @@ object TripParser {
             m.value.replace('O', '0').replace('o', '0').replace('l', '1').replace('I', '1').replace('|', '1')
         }
 
-    /** Reads the offer of [app]'s screen: Rappi has its own format. */
-    fun parse(texts: List<String>, app: String?): TripOffer? =
-        if (app == ReaderState.RAPPI_COURIER) parseRappi(texts) else parse(texts)
+    /** Reads the offer of [app]'s screen: Rappi and inDrive have their own formats. */
+    fun parse(texts: List<String>, app: String?): TripOffer? = when (app) {
+        ReaderState.RAPPI_COURIER -> parseRappi(texts)
+        ReaderState.INDRIVE_DRIVER -> InDriveParser.parse(texts)
+        else -> parse(texts)
+    }
+
+    /**
+     * Whether [offer] is the card the popup already shows. Legs identify it,
+     * so a misread fare on a later poll isn't a new offer. On inDrive the
+     * times come from map chips our popup may cover, so the fare and the
+     * card's pickup distance identify it instead.
+     */
+    fun sameOffer(offer: TripOffer, shown: TripOffer?, app: String?): Boolean = when (app) {
+        ReaderState.INDRIVE_DRIVER ->
+            shown != null && offer.fare == shown.fare && kotlin.math.abs(offer.pickupKm - shown.pickupKm) < 0.05
+        else -> offer.legs == shown?.legs
+    }
+
+    /**
+     * For a read that found no whole offer: whether another offer card than
+     * [shown] is on screen, so the popup should go now instead of after the
+     * usual delay. Only inDrive, where drivers open requests one after
+     * another from its list; elsewhere always false.
+     */
+    fun otherOffer(texts: List<String>, shown: TripOffer, app: String?): Boolean =
+        app == ReaderState.INDRIVE_DRIVER && InDriveParser.otherOffer(texts, shown)
+
+    /**
+     * For a read that found no whole offer: whether [shown]'s card is still
+     * on screen (our popup can cover part of it). The same legs mean the
+     * same card; on inDrive, the same fare on its "Aceptar por" button.
+     */
+    fun stillShowing(texts: List<String>, shown: TripOffer, app: String?): Boolean = when (app) {
+        ReaderState.INDRIVE_DRIVER -> InDriveParser.acceptFare(texts) == shown.fare
+        else -> shown.legs == legs(texts, app)
+    }
 
     /**
      * For support diagnostics: text that has an offer's shape (its legs or
@@ -106,8 +143,11 @@ object TripParser {
         legs(texts, app) != null || texts.any { acceptButton.containsMatchIn(it) }
 
     /** [legs] for [app]'s screen. */
-    fun legs(texts: List<String>, app: String?): TripLegs? =
-        if (app == ReaderState.RAPPI_COURIER) rappiLegs(texts) else legs(texts)
+    fun legs(texts: List<String>, app: String?): TripLegs? = when (app) {
+        ReaderState.RAPPI_COURIER -> rappiLegs(texts)
+        ReaderState.INDRIVE_DRIVER -> InDriveParser.legs(texts.map { ocrDigits(it.trim()) })?.tripLegs
+        else -> legs(texts)
+    }
 
     /** DiDi and Uber. */
     fun parse(texts: List<String>): TripOffer? {

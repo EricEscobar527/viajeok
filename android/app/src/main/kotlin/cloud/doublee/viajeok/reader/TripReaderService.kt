@@ -131,15 +131,21 @@ class TripReaderService : AccessibilityService() {
 
     // Busy or rate-limited reads are simply skipped; the next poll retries.
     private fun scanWithOcr() {
-        val started = ocr.read(exclude = overlay.screenBounds(), fullSize = frontPackage == ReaderState.RAPPI_COURIER) { lines ->
+        val started = ocr.read(exclude = overlay.screenBounds(), fullSize = frontPackage in FULL_SIZE_OCR) { lines ->
             val offer = TripParser.parse(lines, frontPackage)
             if (debug) Log.d(TAG, "ocr lines(${lines.size})=${lines.joinToString(" | ")} offer=$offer")
             when {
                 offer != null -> showOffer(offer)
-                // Our popup can cover the fare on tall cards (Uber); the same
-                // legs still on screen means it's the same offer.
-                currentOffer?.legs == TripParser.legs(lines, frontPackage) && currentOffer != null ->
+                // Our popup can cover the fare on tall cards (Uber), or a map
+                // chip on inDrive; the same card still on screen keeps it.
+                currentOffer?.let { TripParser.stillShowing(lines, it, frontPackage) } == true ->
                     offerStillVisible()
+                // inDrive: the driver opened another request; drop this popup
+                // now, so the next read sees the whole new card.
+                currentOffer?.let { TripParser.otherOffer(lines, it, frontPackage) } == true -> {
+                    offerStillVisible()
+                    hide.run()
+                }
                 else -> {
                     if (TripParser.looksLikeOffer(lines, frontPackage)) ReadStats.unrecognized++
                     offerGone()
@@ -174,7 +180,7 @@ class TripReaderService : AccessibilityService() {
         if (!state.running) return
         offerStillVisible()
         // A misread fare on a later poll of the same card isn't a new offer.
-        if (offer.legs != currentOffer?.legs) {
+        if (!TripParser.sameOffer(offer, currentOffer, frontPackage)) {
             currentOffer = offer
             state.lastOfferAt = System.currentTimeMillis()
             ReadStats.offers++
@@ -272,6 +278,10 @@ class TripReaderService : AccessibilityService() {
         private const val POLL_MS = 1200L
         private const val NOTE_EVERY_MS = 30_000L
         private const val SAMPLE_MS = 6000L
+
+        // Small text that half-size OCR misreads: Rappi's distance chip,
+        // inDrive's map chips.
+        private val FULL_SIZE_OCR = setOf(ReaderState.RAPPI_COURIER, ReaderState.INDRIVE_DRIVER)
 
         /** The running service, for the debug-only image check. */
         var instance: TripReaderService? = null

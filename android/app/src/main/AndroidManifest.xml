@@ -74,6 +74,7 @@
         <package android:name="com.didiglobal.driver" />
         <package android:name="com.ubercab.driver" />
         <package android:name="com.rappi.storekeeper" />
+        <package android:name="sinet.startup.inDriver" />
         <!-- Meta SDK: lets it read the Facebook app's attribution id, which
              Meta uses to match installs to ads (and for "Probar eventos"). -->
         <package android:name="com.facebook.katana" />

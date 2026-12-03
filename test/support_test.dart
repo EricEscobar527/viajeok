@@ -46,7 +46,7 @@ Future<void> _choose(WidgetTester tester, String option) async {
 
 const _calc = 'Los cálculos se muestran incorrectos';
 const _alert =
-    'No sale la alerta en DiDi, Uber o Rappi aunque ViajeOK está encendido';
+    'No sale la alerta en DiDi, Uber, Rappi o inDrive aunque ViajeOK está encendido';
 const _other = 'Otro problema';
 
 void main() {

@@ -107,13 +107,13 @@ abstract class AppLocalizations {
   /// No description provided for @welcomeText.
   ///
   /// In es, this message translates to:
-  /// **'Te decimos al instante si una oferta de DiDi, Uber o Rappi te conviene.'**
+  /// **'Te decimos al instante si una oferta de DiDi, Uber, Rappi o inDrive te conviene.'**
   String get welcomeText;
 
   /// No description provided for @featureReadTitle.
   ///
   /// In es, this message translates to:
-  /// **'Lee cada oferta de DiDi, Uber y Rappi'**
+  /// **'Lee cada oferta de DiDi, Uber, Rappi e inDrive'**
   String get featureReadTitle;
 
   /// No description provided for @featureReadText.
@@ -173,7 +173,7 @@ abstract class AppLocalizations {
   /// No description provided for @panelHintIdle.
   ///
   /// In es, this message translates to:
-  /// **'Después abre DiDi, Uber o Rappi; te avisamos en cada oferta.'**
+  /// **'Después abre DiDi, Uber, Rappi o inDrive; te avisamos en cada oferta.'**
   String get panelHintIdle;
 
   /// No description provided for @panelRunning.
@@ -185,7 +185,7 @@ abstract class AppLocalizations {
   /// No description provided for @panelHintRunning.
   ///
   /// In es, this message translates to:
-  /// **'Abre DiDi, Uber o Rappi. Aquí te confirmamos cuando leamos tu primera oferta.'**
+  /// **'Abre DiDi, Uber, Rappi o inDrive. Aquí te confirmamos cuando leamos tu primera oferta.'**
   String get panelHintRunning;
 
   /// No description provided for @panelHintWorking.
@@ -287,7 +287,7 @@ abstract class AppLocalizations {
   /// No description provided for @supportIssueAlertNotShown.
   ///
   /// In es, this message translates to:
-  /// **'No sale la alerta en DiDi, Uber o Rappi aunque ViajeOK está encendido'**
+  /// **'No sale la alerta en DiDi, Uber, Rappi o inDrive aunque ViajeOK está encendido'**
   String get supportIssueAlertNotShown;
 
   /// No description provided for @supportIssueOther.
@@ -587,7 +587,7 @@ abstract class AppLocalizations {
   /// No description provided for @disclosureIntro.
   ///
   /// In es, this message translates to:
-  /// **'ViajeOK usa el Servicio de Accesibilidad de Android para leer la información de las ofertas de viaje que aparecen en tu pantalla en Uber, DiDi y Rappi.'**
+  /// **'ViajeOK usa el Servicio de Accesibilidad de Android para leer la información de las ofertas de viaje que aparecen en tu pantalla en Uber, DiDi, Rappi e inDrive.'**
   String get disclosureIntro;
 
   /// No description provided for @disclosureDataTitle.
@@ -599,7 +599,7 @@ abstract class AppLocalizations {
   /// No description provided for @disclosureDataText.
   ///
   /// In es, this message translates to:
-  /// **'Mientras el análisis está activo y Uber, DiDi o Rappi están en pantalla, ViajeOK captura y procesa en tu teléfono la pantalla de esas apps para extraer los datos de la oferta de viaje: tarifa, distancia, tiempo estimado y zona de origen y destino. Todo lo demás que aparezca en la pantalla se descarta. No captura otras apps.'**
+  /// **'Mientras el análisis está activo y Uber, DiDi, Rappi o inDrive están en pantalla, ViajeOK captura y procesa en tu teléfono la pantalla de esas apps para extraer los datos de la oferta de viaje: tarifa, distancia, tiempo estimado y zona de origen y destino. Todo lo demás que aparezca en la pantalla se descarta. No captura otras apps.'**
   String get disclosureDataText;
 
   /// No description provided for @disclosureUseTitle.
@@ -611,7 +611,7 @@ abstract class AppLocalizations {
   /// No description provided for @disclosureUseText.
   ///
   /// In es, this message translates to:
-  /// **'Para calcular al instante cuánto ganarías por kilómetro y mostrarte si el viaje te conviene según tus criterios. ViajeOK no acepta, rechaza ni toca nada en Uber, DiDi o Rappi; la decisión siempre es tuya.'**
+  /// **'Para calcular al instante cuánto ganarías por kilómetro y mostrarte si el viaje te conviene según tus criterios. ViajeOK no acepta, rechaza ni toca nada en Uber, DiDi, Rappi o inDrive; la decisión siempre es tuya.'**
   String get disclosureUseText;
 
   /// No description provided for @disclosureStorageTitle.
@@ -671,7 +671,7 @@ abstract class AppLocalizations {
   /// No description provided for @subFeatureAnalysisText.
   ///
   /// In es, this message translates to:
-  /// **'Verde o roja sobre DiDi, Uber y Rappi, según tus mínimos.'**
+  /// **'Verde o roja sobre DiDi, Uber, Rappi e inDrive, según tus mínimos.'**
   String get subFeatureAnalysisText;
 
   /// No description provided for @subFeatureFilters.

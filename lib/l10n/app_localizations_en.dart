@@ -16,10 +16,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get welcomeText =>
-      'We tell you instantly whether a DiDi, Uber or Rappi offer is worth it.';
+      'We tell you instantly whether a DiDi, Uber, Rappi or inDrive offer is worth it.';
 
   @override
-  String get featureReadTitle => 'Reads every DiDi, Uber and Rappi offer';
+  String get featureReadTitle =>
+      'Reads every DiDi, Uber, Rappi and inDrive offer';
 
   @override
   String get featureReadText => 'Price, distance and time, hands-free';
@@ -50,14 +51,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get panelHintIdle =>
-      'Then open DiDi, Uber or Rappi; we\'ll flag every offer.';
+      'Then open DiDi, Uber, Rappi or inDrive; we\'ll flag every offer.';
 
   @override
   String get panelRunning => 'Analyzing offers';
 
   @override
   String get panelHintRunning =>
-      'Open DiDi, Uber or Rappi. We\'ll confirm here when we read your first offer.';
+      'Open DiDi, Uber, Rappi or inDrive. We\'ll confirm here when we read your first offer.';
 
   @override
   String get panelHintWorking => '✓ Working: we\'ve read your first offer.';
@@ -124,7 +125,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get supportIssueAlertNotShown =>
-      'The alert doesn\'t show in DiDi, Uber or Rappi even though ViajeOK is on';
+      'The alert doesn\'t show in DiDi, Uber, Rappi or inDrive even though ViajeOK is on';
 
   @override
   String get supportIssueOther => 'Another problem';
@@ -342,7 +343,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get subFeatureAnalysisText =>
-      'Green or red over DiDi, Uber and Rappi, based on your minimums.';
+      'Green or red over DiDi, Uber, Rappi and inDrive, based on your minimums.';
 
   @override
   String get subFeatureFilters => 'Your minimums';

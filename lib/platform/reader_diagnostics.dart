@@ -18,6 +18,7 @@ class ReaderDiagnostics {
     this.didi,
     this.uber,
     this.rappi,
+    this.indrive,
     this.lastRideApp,
     this.lastRideAppAt,
     this.lastOfferAt,
@@ -69,6 +70,7 @@ class ReaderDiagnostics {
   final String? didi;
   final String? uber;
   final String? rappi;
+  final String? indrive;
 
   /// Package of the ride app the service last saw in front, and when.
   final String? lastRideApp;
@@ -109,6 +111,7 @@ class ReaderDiagnostics {
       didi: m['didi'] as String?,
       uber: m['uber'] as String?,
       rappi: m['rappi'] as String?,
+      indrive: m['indrive'] as String?,
       lastRideApp: m['lastRideApp'] as String?,
       lastRideAppAt: time('lastRideAppAt'),
       lastOfferAt: time('lastOfferAt'),
@@ -128,6 +131,7 @@ class ReaderDiagnostics {
     'com.didiglobal.driver': 'DiDi',
     'com.ubercab.driver': 'Uber',
     'com.rappi.storekeeper': 'Rappi',
+    'sinet.startup.inDriver': 'inDrive',
   };
 
   /// Plain-text block for the support team (sent in the report, not shown
@@ -158,7 +162,8 @@ class ReaderDiagnostics {
       'Batería sin restricciones: ${yesNo(batteryUnrestricted)}'
           '${backgroundRestricted ? ' · segundo plano RESTRINGIDO' : ''}'
           '${powerSave ? ' · ahorro de batería encendido' : ''}',
-      'Apps: ${app('DiDi', didi)} · ${app('Uber', uber)} · ${app('Rappi', rappi)}',
+      'Apps: ${app('DiDi', didi)} · ${app('Uber', uber)} · ${app('Rappi', rappi)}'
+          ' · ${app('inDrive', indrive)}',
       'Última app de viajes vista: $seen',
       'Última oferta leída: ${ago(lastOfferAt)}',
       if (ocrUnavailable) 'Lector de texto: NO DISPONIBLE en este celular',

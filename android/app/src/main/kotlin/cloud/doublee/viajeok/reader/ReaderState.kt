@@ -46,7 +46,7 @@ class ReaderState(context: Context) {
         set(v) = prefs.edit().putLong("diag_offer_at", v).apply()
 
     /** The supported ride apps are fixed; the user can't change them. */
-    val packages: Set<String> = setOf(DIDI_DRIVER, UBER_DRIVER, RAPPI_COURIER)
+    val packages: Set<String> = setOf(DIDI_DRIVER, UBER_DRIVER, RAPPI_COURIER, INDRIVE_DRIVER)
 
     val filters: List<TripFilter>
         get() {
@@ -88,5 +88,8 @@ class ReaderState(context: Context) {
 
         /** SoyRappi, Rappi's courier app (not com.grability.rappi, the customers' app). */
         const val RAPPI_COURIER = "com.rappi.storekeeper"
+
+        /** inDrive: one app for passengers and drivers. */
+        const val INDRIVE_DRIVER = "sinet.startup.inDriver"
     }
 }
