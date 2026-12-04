@@ -616,6 +616,16 @@ class InDriveParserTest {
         )))
     }
 
+    @Test
+    fun `only the card's buttons count as a card in the accessibility text`() {
+        // The waiting screen: tabs, the status switch, map labels.
+        assertFalse(InDriveParser.cardButtons(listOf(
+            "Libre", "Demanda", "Solicitudes de viaje", "Desempeño", "Tarifa", "MXN", "~2 km",
+        )))
+        assertTrue(InDriveParser.cardButtons(listOf("Solicitud de viaje", "MXN61", "Aceptar por MXN61", "Ofrece tu tarifa")))
+        assertTrue(InDriveParser.cardButtons(listOf("Ofrece tu tarifa")))
+    }
+
     // The user's live offer (Dec 3, 2026): for ~20 s OCR read the card's
     // "~1,4 km" as "1.4 km", and "46 min" got paired with it as a map chip.
     @Test

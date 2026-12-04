@@ -54,11 +54,27 @@ data class TripLegs(
  */
 object TripParser {
     // "1 h 5 min (12.3 km)", "8 min (1.8 km)", "3 min (800 m)". OCR also
-    // reads "km" as "knm" or "krn".
+    // reads "km" as "knm" or "krn". Uber also writes "18 mín" and, on some
+    // phones, "A 2 min y (0.5 km)": one stray letter before "(" is allowed.
     private val leg = Regex(
-        """(?:(\d+)\s*h\s*)?(\d+)\s*min\w*\s*\(\s*(\d+(?:[.,]\d+)?)\s*(k(?:rn|[mn]{1,2})|m)\s*\)""",
+        """(?:(\d+)\s*h\s*)?(\d+)\s*m[ií]n\w*\s*(?:[A-Za-z]\s*)?\(\s*(\d+(?:[.,]\d+)?)\s*(k(?:rn|[mn]{1,2})|m)\s*\)""",
         RegexOption.IGNORE_CASE,
     )
+
+    // Uber's newer card (Dec 2026): "6 min • 3.3 km", a total line
+    // "30 min • 21.5 km • $5.28/km est." above the legs, and hours as
+    // "1 h 13 min • 87.2 km". OCR reads the dot as "•", "-" or nothing
+    // ("6 min3.3 km", "2h 13 min79.3 km").
+    private val dotLeg = Regex(
+        """(?:(\d+)\s*h\s*)?(\d+)\s*m[ií]n\s*[•·∙*\-–]?\s*(\d+(?:[.,]\d+)?)\s*(k(?:rn|[mn]{1,2})|m)(?![A-Za-zÀ-ÿ])""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val rateOnLine = Regex("""/\s*km""", RegexOption.IGNORE_CASE)
+
+    // The ride type chip above an Uber card's fare ("UberX", "Uber Priority",
+    // "uberX Interurbano"). Anything above it (the day's earnings pill,
+    // "$180.26") is not the offer's fare.
+    private val uberProduct = Regex("""\buber\s*[a-z]*""", RegexOption.IGNORE_CASE)
 
     // "$46.04", "MXN209.86", "MXN 44", "MX$1,046.50"; phones set to a
     // comma-decimal language show Uber fares as "136,20 MXN" or
@@ -190,24 +206,48 @@ object TripParser {
         else -> digits.toDoubleOrNull()
     }
 
-    fun legs(texts: List<String>): TripLegs? {
-        class Leg(val minutes: Double, val km: Double, val isTotal: Boolean)
+    private class Leg(val minutes: Double, val km: Double, val isTotal: Boolean)
 
-        val found = texts.map(::ocrDigits).flatMap { line ->
-            leg.findAll(line).map { m ->
-                val minutes = (m.groupValues[1].toIntOrNull() ?: 0) * 60.0 + m.groupValues[2].toDouble()
-                val dist = m.groupValues[3].replace(',', '.').toDouble()
-                val km = if (m.groupValues[4].startsWith("k", ignoreCase = true)) dist else dist / 1000
-                Leg(minutes, km, total.containsMatchIn(line.substring(0, m.range.first)))
-            }.toList()
+    private fun toLeg(m: MatchResult, isTotal: Boolean): Leg {
+        val minutes = (m.groupValues[1].toIntOrNull() ?: 0) * 60.0 + m.groupValues[2].toDouble()
+        val digits = m.groupValues[3]
+        val dist = digits.replace(',', '.').toDouble()
+        var km = if (m.groupValues[4].startsWith("k", ignoreCase = true)) dist else dist / 1000
+        // OCR can drop a distance's decimal point ("(13 km)" for 1.3 km).
+        // Whole kilometers are real too (DiDi's "9 min (2 km)"), so only a
+        // speed no car reaches in the city (over 100 km/h) is fixed.
+        if (digits.length >= 2 && digits.all(Char::isDigit) && minutes > 0 && km * 60 / minutes > MAX_KMH) {
+            km /= 10
+        }
+        return Leg(minutes, km, isTotal)
+    }
+
+    fun legs(texts: List<String>): TripLegs? {
+        val clean = texts.map(::ocrDigits)
+        val found = clean.flatMap { line ->
+            leg.findAll(line).map { m -> toLeg(m, total.containsMatchIn(line.substring(0, m.range.first))) }.toList()
         }
 
         val parts = found.filter { !it.isTotal }
         if (parts.size >= 2) {
             return TripLegs(parts[0].minutes, parts[0].km, parts[1].minutes, parts[1].km, hasPickup = true)
         }
-        val all = found.firstOrNull { it.isTotal } ?: return null
+        val all = found.firstOrNull { it.isTotal } ?: return dotLegs(clean)
         return TripLegs(0.0, 0.0, all.minutes, all.km, hasPickup = false)
+    }
+
+    // Uber's "6 min • 3.3 km" card, only tried when the "(km)" formats found
+    // no offer, so screens read before keep their exact result. Its total
+    // line carries the rate ("/km est.") or, without one (InterUrbano),
+    // equals the two legs added up, and is left out either way.
+    private fun dotLegs(clean: List<String>): TripLegs? {
+        var found = clean.filterNot { rateOnLine.containsMatchIn(it) }
+            .flatMap { line -> dotLeg.findAll(line).map { toLeg(it, isTotal = false) }.toList() }
+        if (found.size >= 3 && kotlin.math.abs(found[0].km - (found[1].km + found[2].km)) <= 0.5) {
+            found = found.drop(1)
+        }
+        if (found.size < 2) return null
+        return TripLegs(found[0].minutes, found[0].km, found[1].minutes, found[1].km, hasPickup = true)
     }
 
     // DiDi's accept button repeats the real fare ("Aceptar $46.04"), unlike
@@ -218,6 +258,14 @@ object TripParser {
             ?.let { money.find(it) }
             ?.let { return amount(it) }
 
+        // Uber: the fare is below the ride type chip; amounts above it (the
+        // earnings pill at the top of the map) are skipped.
+        val chip = texts.indexOfFirst { uberProduct.containsMatchIn(it) }
+        if (chip > 0) firstFare(texts.drop(chip))?.let { return it }
+        return firstFare(texts)
+    }
+
+    private fun firstFare(texts: List<String>): Double? {
         for (line in texts) {
             if (notFareLine.containsMatchIn(line)) continue
             for (m in money.findAll(line)) {
@@ -229,6 +277,8 @@ object TripParser {
         }
         return null
     }
+
+    private const val MAX_KMH = 100.0
 
     // Group 1: "$" first, "," is a thousands separator unless it has only 1–2
     // digits after it. Group 2: "MXN" last, "." groups thousands, "," is decimal.

@@ -59,18 +59,25 @@ class DebugOfferActivity : Activity() {
                 setImageBitmap(bitmap)
             },
         )
-        val service = TripReaderService.instance
-        if (service == null) {
-            Log.w(TAG, "debug-image: accessibility service not running")
-            return
-        }
-        Log.d(TAG, "debug-image: analyzing $name (${bitmap.width}x${bitmap.height})")
         val app = when (intent.getStringExtra("app")) {
             "didi" -> ReaderState.DIDI_DRIVER
             "rappi" -> ReaderState.RAPPI_COURIER
             "indrive" -> ReaderState.INDRIVE_DRIVER
             else -> ReaderState.UBER_DRIVER
         }
+        // --ez ocr true: no accessibility service needed. The image is laid
+        // out on a screen-sized canvas the way it's shown here, then cropped
+        // and scaled like a live read, OCR'd and parsed.
+        if (intent.getBooleanExtra("ocr", false)) {
+            ocrLikeLive(name, bitmap, app)
+            return
+        }
+        val service = TripReaderService.instance
+        if (service == null) {
+            Log.w(TAG, "debug-image: accessibility service not running")
+            return
+        }
+        Log.d(TAG, "debug-image: analyzing $name (${bitmap.width}x${bitmap.height})")
         // --ez live true: take a real screenshot of the image once it's drawn
         // and read it exactly like a live poll (crop, scaling, OCR, popup).
         if (intent.getBooleanExtra("live", false)) {
@@ -78,6 +85,42 @@ class DebugOfferActivity : Activity() {
             return
         }
         service.analyzeForDebug(bitmap, app) { Log.d(TAG, "debug-image result $name: $it") }
+    }
+
+    private fun ocrLikeLive(name: String, image: android.graphics.Bitmap, app: String) {
+        val metrics = resources.displayMetrics
+        val w = metrics.widthPixels
+        val h = metrics.heightPixels
+        val screen = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(screen).apply {
+            drawColor(Color.BLACK)
+            val s = minOf(w.toFloat() / image.width, h.toFloat() / image.height)
+            val dw = image.width * s
+            val dh = image.height * s
+            drawBitmap(
+                image, null,
+                android.graphics.RectF((w - dw) / 2, (h - dh) / 2, (w + dw) / 2, (h + dh) / 2),
+                android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG),
+            )
+        }
+        val top = (h * 0.05).toInt()
+        val full = app == ReaderState.RAPPI_COURIER || app == ReaderState.INDRIVE_DRIVER
+        val k = if (full) 1f else 0.5f
+        val shot = android.graphics.Bitmap.createBitmap(
+            screen, 0, top, w, h - top, android.graphics.Matrix().apply { setScale(k, k) }, true,
+        )
+        val recognizer = com.google.mlkit.vision.text.TextRecognition.getClient(
+            com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS,
+        )
+        recognizer.process(com.google.mlkit.vision.common.InputImage.fromBitmap(shot, 0))
+            .addOnSuccessListener { result ->
+                val lines = result.textBlocks.flatMap { it.lines }
+                    .sortedBy { it.boundingBox?.top ?: 0 }
+                    .map { it.text }
+                val offer = cloud.doublee.viajeok.reader.TripParser.parse(lines, app)
+                Log.d(TAG, "debug-ocr $name lines(${lines.size})=${lines.joinToString(" | ")} offer=$offer")
+            }
+            .addOnFailureListener { Log.w(TAG, "debug-ocr $name failed", it) }
     }
 
     private companion object {

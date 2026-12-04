@@ -49,6 +49,12 @@ class ScreenOcr(private val service: AccessibilityService, private val debug: Bo
 
     val isSupported get() = recognizer != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
 
+    /** A capture or OCR is running; its result is on the way. */
+    val isBusy get() = busy
+
+    /** How long until Android's ~1/s screenshot limit allows the next capture. */
+    val msUntilReady get() = (MIN_INTERVAL_MS - (System.currentTimeMillis() - lastShotAt)).coerceAtLeast(0L)
+
     /**
      * Calls [onLines] with the recognized lines, top to bottom, or with an
      * empty list on failure. Returns false (and does nothing) if a capture

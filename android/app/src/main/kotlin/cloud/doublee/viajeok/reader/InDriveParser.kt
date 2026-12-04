@@ -88,6 +88,15 @@ object InDriveParser {
      * the map chips. Deliberately loose; a false "yes" only costs one more
      * OCR pass, a false "no" would miss an offer.
      */
+    /**
+     * Strict: the card's own buttons ("Aceptar por MXN95", "Ofrece tu
+     * tarifa"). Used on inDrive's accessibility text, which has them as soon
+     * as a card or the request list is up and never on the waiting map.
+     */
+    fun cardButtons(texts: List<String>): Boolean = texts.any { line ->
+        counterOffer.containsMatchIn(line) || acceptLine.containsMatchIn(line)
+    }
+
     fun mayShowCard(texts: List<String>): Boolean = texts.any { line ->
         counterOffer.containsMatchIn(line) || acceptLine.containsMatchIn(line) || cardHint.containsMatchIn(line)
     }

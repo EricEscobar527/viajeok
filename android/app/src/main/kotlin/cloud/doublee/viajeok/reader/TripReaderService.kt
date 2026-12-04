@@ -126,16 +126,25 @@ class TripReaderService : AccessibilityService() {
         // DiDi exposes no offer text at all, and its view tree gives no
         // reliable "offer showing" signal, so whenever a ride app is in
         // front and its text has no offer, the screenshot decides.
-        if (offer != null) showOffer(offer) else scanWithOcr()
+        if (offer != null) {
+            showOffer(offer)
+            return
+        }
+        // inDrive's accessibility text has the card's buttons as soon as it's
+        // up (never on the waiting map): then skip the half-size check.
+        val cardUp = frontPackage == ReaderState.INDRIVE_DRIVER && InDriveParser.cardButtons(texts)
+        scanWithOcr(cardUp)
     }
 
-    // Busy or rate-limited reads are simply skipped; the next poll retries.
-    private fun scanWithOcr() {
+    // Busy or rate-limited reads are skipped; the next poll retries, or
+    // sooner when a card is known to be up (see [retrySoon]).
+    private fun scanWithOcr(cardUp: Boolean = false) {
         // inDrive needs full size for its small map chips, but only once a
         // card may be on screen: while the driver waits, a half-size read
         // (like DiDi's, about a third of the CPU) is enough to see one
-        // appear. With a popup up, every read is full size, as before.
-        val cheapFirst = frontPackage == ReaderState.INDRIVE_DRIVER && currentOffer == null
+        // appear. With a popup up, or the card's buttons in the
+        // accessibility text, every read is full size, as before.
+        val cheapFirst = frontPackage == ReaderState.INDRIVE_DRIVER && currentOffer == null && !cardUp
         val started = ocr.read(
             exclude = overlay.screenBounds(),
             fullSize = frontPackage in FULL_SIZE_OCR && !cheapFirst,
@@ -156,12 +165,33 @@ class TripReaderService : AccessibilityService() {
                     hide.run()
                 }
                 else -> {
-                    if (TripParser.looksLikeOffer(lines, frontPackage)) ReadStats.unrecognized++
+                    val partial = TripParser.looksLikeOffer(lines, frontPackage)
+                    if (partial) ReadStats.unrecognized++
                     offerGone()
+                    // A card caught mid-animation (or half covered): look
+                    // again as soon as Android allows instead of at the next
+                    // poll. At most twice in a row, so a screen that only
+                    // resembles an offer (a trip in progress) isn't read
+                    // faster than usual for long.
+                    if (partial && currentOffer == null) retrySoon() else fastRetries = 0
                 }
             }
         }
-        if (debug && !started) Log.v(TAG, "ocr not started (busy or too soon)")
+        if (!started) {
+            if (debug) Log.v(TAG, "ocr not started (busy or too soon)")
+            // A card is known to be up but this read came too soon after the
+            // last one: take it the moment Android allows, not 0.2–1.2 s later.
+            if (cardUp && currentOffer == null && !ocr.isBusy) retrySoon()
+        }
+    }
+
+    private var fastRetries = 0
+
+    private fun retrySoon() {
+        if (fastRetries >= MAX_FAST_RETRIES) return
+        fastRetries++
+        if (debug) Log.d(TAG, "retry in ${ocr.msUntilReady} ms")
+        queueScan(ocr.msUntilReady + RETRY_SLACK_MS)
     }
 
     private fun queueScan(delay: Long) {
@@ -187,6 +217,7 @@ class TripReaderService : AccessibilityService() {
 
     private fun showOffer(offer: TripOffer) {
         if (!state.running) return
+        fastRetries = 0
         offerStillVisible()
         // A misread fare on a later poll of the same card isn't a new offer.
         if (!TripParser.sameOffer(offer, currentOffer, frontPackage)) {
@@ -310,6 +341,8 @@ class TripReaderService : AccessibilityService() {
         private const val POLL_MS = 1200L
         private const val NOTE_EVERY_MS = 30_000L
         private const val SAMPLE_MS = 6000L
+        private const val MAX_FAST_RETRIES = 2
+        private const val RETRY_SLACK_MS = 30L
 
         // Small text that half-size OCR misreads: Rappi's distance chip,
         // inDrive's map chips.
