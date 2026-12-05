@@ -224,6 +224,63 @@ class UberParserTest {
         assertEquals(4.95, o.perKm, 0.01)
     }
 
+    // Live offer on the user's phone (Dec 5, 2026), exact OCR of two polls:
+    // "11 min" read as "ll min", once with a stray "h" before it.
+    @Test
+    fun minutesReadAsLettersLive() {
+        val card = listOf(
+            "57D", "2 UberX", "X", "\$76.33", "\$11.93/km est.", "4.78 (660)", "Verificado",
+            ") +\$4.00 incluido", "15 min (3.6 km)", "Av Batallón de San Blas - Sta Maria",
+            "Guadalupe de las Torres -", "Cuautitlán lzcalli",
+        )
+        val tail = listOf(
+            "Autop. México - Querétaro KM 30.5,", "Hacienda del Parque, Cuautitlán",
+            "Izcalli - La Quebrada - Tlanepantla", "Oeste",
+        )
+        for (trip in listOf("ll min (2.8 km)", "h ll min (2.8 km)", "1l min (2.8 km)")) {
+            val o = TripParser.parse(card + trip + tail)!!
+            assertEquals(76.33, o.fare, 0.001)
+            assertEquals(15.0, o.pickupMinutes, 0.001)
+            assertEquals(3.6, o.pickupKm, 0.001)
+            assertEquals(11.0, o.tripMinutes, 0.001)
+            assertEquals(2.8, o.tripKm, 0.001)
+            // Same as Uber's own "$11.93/km est.".
+            assertEquals(11.93, o.perKm, 0.01)
+        }
+        // Words before "min" stay words.
+        assertEquals("Il ministro", TripParser.ocrDigits("Il ministro"))
+    }
+
+    // The other live offers of Dec 5, 2026 (exact OCR); $/km equals Uber's estimate.
+    @Test
+    fun liveOffersMatchUbersEstimate() {
+        val priority = TripParser.parse(
+            listOf(
+                "Ecatepecde", "Meico", "Uber Priority", "ern", "X", "\$240.46", "\$6.26/km est.",
+                "★ 4.84 (146)", "Verificado", "CiT", "9 +\$4.00 incluido", "+\$34.47 incluido para inicio de",
+                "20 min (4.9 km)", "gasolineria glorieta bosques del", "lago, Cuautitlán lzcalli",
+                "t lh3min (33.5 km)", "C. Dr. Erazo 94, Doctores, México", "D.F., Cuauhtémoc - Doctores /",
+                "Colonia Obrera", "AY Viaje largo (60+ min)", "le", "Me interesa",
+            ),
+        )!!
+        assertEquals(240.46, priority.fare, 0.001)
+        assertEquals(63.0, priority.tripMinutes, 0.001)
+        assertEquals(33.5, priority.tripKm, 0.001)
+        assertEquals(6.26, priority.perKm, 0.01)
+
+        val uberX = TripParser.parse(
+            listOf(
+                "Escobe", "2 UberX", "X", "\$101.56", "\$9.40/km est.", "ti", "4.77 (37)", "Verificado", "Za",
+                "9 +\$4.00 incluido", "5 min (1.0 km)", "Torre de Ferrocarril - Sta Maria",
+                "Guadalupe de las Torres -", "Cuautitlán lzcalli", "25 min (9.8 km)",
+                "Tren Suburbano Estacion Lecheria", "Ups, algo salió mal. Inténtalo", "Ube", "nuevamente.",
+                "Me interesa",
+            ),
+        )!!
+        assertEquals(101.56, uberX.fare, 0.001)
+        assertEquals(9.40, uberX.perKm, 0.01)
+    }
+
     @Test
     fun ratingsAndCountsAreNeverFares() {
         assertNull(TripParser.parse(listOf("4.78 (602)", "A 8 min (3.8 km)", "Viaje: 1 h 25 min (32.8 km)")))

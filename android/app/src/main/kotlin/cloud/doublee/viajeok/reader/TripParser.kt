@@ -107,8 +107,16 @@ object TripParser {
     )
     private val hourDigit = Regex("""(?<![A-Za-zÀ-ÿ0-9])[lI|](?=\s*h\s*\d)""")
 
+    // A minute count made only of look-alikes ("ll min (2.8 km)" for 11 min,
+    // seen live on Uber) has no digit for [numberToken] to anchor on.
+    private val minuteDigits = Regex("""(?<![A-Za-zÀ-ÿ0-9])(?=[OolI|]*[lI|])[OolI|]{1,2}(?=\s*m[ií]n(?![A-Za-zÀ-ÿ]))""")
+
     internal fun ocrDigits(line: String): String =
-        numberToken.replace(hourDigit.replace(line, "1")) { m ->
+        numberToken.replace(
+            minuteDigits.replace(hourDigit.replace(line, "1")) { m ->
+                m.value.replace('O', '0').replace('o', '0').replace('l', '1').replace('I', '1').replace('|', '1')
+            },
+        ) { m ->
             m.value.replace('O', '0').replace('o', '0').replace('l', '1').replace('I', '1').replace('|', '1')
         }
 
