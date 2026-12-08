@@ -70,6 +70,26 @@ abstract final class TripReader {
     );
   }
 
+  /// What the service needs to re-check billing by itself (BillingSync.kt):
+  /// the backend, the subscription id, this install's id and, once a
+  /// purchase was verified, its Play token (null keeps the stored one).
+  static Future<void> setBilling({
+    required String apiBase,
+    required String apiToken,
+    required String productId,
+    required String installId,
+    String? purchaseToken,
+  }) async {
+    if (!Platform.isAndroid) return;
+    await _channel.invokeMethod<void>('setBilling', {
+      'apiBase': apiBase,
+      'apiToken': apiToken,
+      'productId': productId,
+      'installId': installId,
+      'purchaseToken': ?purchaseToken,
+    });
+  }
+
   /// Shows the one-time example popup with [label]; false while Android
   /// hasn't bound the service yet (try again shortly).
   static Future<bool> showSampleAlert(String label) async {

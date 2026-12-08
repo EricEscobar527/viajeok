@@ -77,7 +77,32 @@ class AppPrefs {
   Future<void> setEntitlementJson(String json) =>
       _prefs.setString(_entitlementKey, json);
 
-  /// Random UUID v4 generated once per install; sent with purchase checks.
+  // Support inbox (lib/support/support_inbox.dart): reports are only looked
+  // up once this install has sent one, and replies newer than the last one
+  // seen mark the (?) icon.
+  /// Purchases (Play order ids) already reported to Meta, so a purchase is
+  /// counted once. Only the last few are kept.
+  List<String> get adReportedPurchases =>
+      _prefs.getStringList('ad_reported_purchases') ?? const [];
+  Future<void> addAdReportedPurchase(String id) {
+    final ids = [...adReportedPurchases.where((p) => p != id), id];
+    return _prefs.setStringList(
+      'ad_reported_purchases',
+      ids.length > 10 ? ids.sublist(ids.length - 10) : ids,
+    );
+  }
+
+  bool get supportTicketSent => _prefs.getBool('support_ticket_sent') ?? false;
+  Future<void> setSupportTicketSent() =>
+      _prefs.setBool('support_ticket_sent', true);
+
+  DateTime? get supportRepliesSeenAt =>
+      DateTime.tryParse(_prefs.getString('support_replies_seen_at') ?? '');
+  Future<void> setSupportRepliesSeenAt(DateTime at) =>
+      _prefs.setString('support_replies_seen_at', at.toUtc().toIso8601String());
+
+  /// Random UUID v4 generated once per install; sent with purchase checks
+  /// and support reports.
   Future<String> installId() async {
     final existing = _prefs.getString(_installIdKey);
     if (existing != null && existing.length == 36) return existing;

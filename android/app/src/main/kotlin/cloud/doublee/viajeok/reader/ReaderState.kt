@@ -30,6 +30,46 @@ class ReaderState(context: Context) {
     val locked: Boolean
         get() = lockAt in 1..System.currentTimeMillis()
 
+    /** The user turned analysis on, but [lockAt] has stopped it. */
+    val stoppedByLock: Boolean
+        get() = prefs.getBoolean("running", false) && locked
+
+    /**
+     * What [BillingSync] needs to re-check billing without the app: the
+     * backend (same as support), the subscription and this install's
+     * purchase token, if it ever bought one. Pushed from Dart.
+     */
+    val apiBase: String? get() = prefs.getString("api_base", null)?.takeIf { it.isNotBlank() }
+    val apiToken: String get() = prefs.getString("api_token", "") ?: ""
+    val productId: String get() = prefs.getString("product_id", null) ?: "viajeok_mensual"
+    val purchaseToken: String? get() = prefs.getString("purchase_token", null)
+    val installId: String? get() = prefs.getString("install_id", null)
+
+    /** When [BillingSync] last asked the backend (epoch millis). */
+    var billingCheckedAt: Long
+        get() = prefs.getLong("billing_checked_at", 0L)
+        set(v) = prefs.edit().putLong("billing_checked_at", v).apply()
+
+    /** When the "open ViajeOK" notice was last shown over a ride app. */
+    var lockNoticeAt: Long
+        get() = prefs.getLong("lock_notice_at", 0L)
+        set(v) = prefs.edit().putLong("lock_notice_at", v).apply()
+
+    /**
+     * [billing] = {apiBase, apiToken, productId, installId, purchaseToken?}.
+     * A missing purchaseToken keeps the stored one: it only changes when
+     * a purchase is verified.
+     */
+    fun setBilling(billing: Map<*, *>) {
+        val edit = prefs.edit()
+            .putString("api_base", billing["apiBase"] as? String)
+            .putString("api_token", billing["apiToken"] as? String)
+            .putString("product_id", billing["productId"] as? String)
+            .putString("install_id", billing["installId"] as? String)
+        (billing["purchaseToken"] as? String)?.let { edit.putString("purchase_token", it) }
+        edit.apply()
+    }
+
     /**
      * For support reports only (MainActivity `diagnostics`): which ride app
      * the service last saw in front and when, and when it last read an

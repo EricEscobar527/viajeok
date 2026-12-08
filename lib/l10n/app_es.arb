@@ -281,5 +281,23 @@
         "type": "int"
       }
     }
-  }
+  },
+  "supportMyTickets": "Mis reportes",
+  "supportTicketNewReply": "Respuesta nueva",
+  "supportTicketAnswered": "Respondido",
+  "supportTicketInReview": "En revisión",
+  "supportTicketResolved": "Resuelto",
+  "supportTicketDate": "{date}",
+  "@supportTicketDate": {
+    "placeholders": {
+      "date": {
+        "type": "DateTime",
+        "format": "yMMMd"
+      }
+    }
+  },
+  "supportTicketYourReport": "Tu reporte",
+  "supportTicketReplyFrom": "Equipo ViajeOK",
+  "supportTicketNoReply": "Aún no hay respuesta. El tiempo promedio de respuesta es de 12 horas.",
+  "supportNewReplyTooltip": "Soporte: tienes una respuesta nueva"
 }

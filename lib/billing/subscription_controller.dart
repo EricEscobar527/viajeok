@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 
 import '../data/app_prefs.dart';
+import '../data/support_api.dart' show SupportApiConfig;
+import '../platform/ad_events.dart';
 import '../platform/trip_reader.dart';
 import 'billing_api.dart';
 import 'store.dart';
@@ -31,6 +33,7 @@ class SubscriptionController extends ChangeNotifier {
     required this._store,
     this.appBuild,
     DateTime Function()? clock,
+    this._adEvents = const MetaAdEvents(),
   }) : _prefs = prefs,
        _clock = clock ?? DateTime.now {
     _config =
@@ -50,6 +53,7 @@ class SubscriptionController extends ChangeNotifier {
   final BillingBackend _backend;
   final Store _store;
   final DateTime Function() _clock;
+  final AdEvents _adEvents;
 
   /// This build's number (pubspec `+N`); null when unknown (tests, non-
   /// Android), which never forces an update.
@@ -90,7 +94,14 @@ class SubscriptionController extends ChangeNotifier {
   bool get isSubscribed => _entitlement.isValidAt(_clock());
 
   /// Analysis is locked: billing is on and there's no valid subscription.
-  bool get needsSubscription => _config.paywallEnabled && !isSubscribed;
+  bool get needsSubscription => _paywall && !isSubscribed;
+
+  /// Only for a local test build (`--dart-define=FREE_TEST=true`): billing
+  /// stays off on that phone so the owner can test reading without paying.
+  /// Play builds never pass it.
+  static const freeTest = bool.fromEnvironment('FREE_TEST');
+
+  bool get _paywall => _config.paywallEnabled && !freeTest;
 
   /// The backend says this build is too old to keep using.
   bool get updateRequired =>
@@ -120,6 +131,7 @@ class SubscriptionController extends ChangeNotifier {
     _purchaseSub ??= _store.purchases.listen(_onPurchases);
     await _pushLock();
     await refreshConfig();
+    await _pushBilling();
     if (_config.paywallEnabled) await restore();
   }
 
@@ -213,6 +225,14 @@ class SubscriptionController extends ChangeNotifier {
       _entitlement = result;
       await _prefs.setEntitlementJson(jsonEncode(result.toJson()));
       await _pushLock();
+      await _pushBilling(
+        productId: p.productID,
+        purchaseToken: p.verificationData.serverVerificationData,
+      );
+      // A new purchase (not one restored at launch) the backend confirmed.
+      if (p.status == PurchaseStatus.purchased && result.isValidAt(_clock())) {
+        await _reportToAds(p, result);
+      }
       _setBusy(false, error: null);
     } on Exception catch (e) {
       debugPrint('Purchase not verified: $e');
@@ -220,15 +240,64 @@ class SubscriptionController extends ChangeNotifier {
     }
   }
 
+  /// Tells Meta about a new trial or subscription, once per purchase, so ad
+  /// campaigns can be measured by subscriptions. Renewals happen inside
+  /// Play and aren't reported. A failure here never affects the purchase.
+  Future<void> _reportToAds(PurchaseDetails p, Entitlement result) async {
+    final id = p.purchaseID ?? p.verificationData.serverVerificationData;
+    if (_prefs.adReportedPurchases.contains(id)) return;
+    try {
+      await _prefs.addAdReportedPurchase(id);
+      final plan = _product;
+      final raw = plan?.raw;
+      final price = plan == null || plan.priceMicros == 0
+          ? null
+          : plan.priceMicros / 1000000;
+      await _adEvents.subscribed(
+        trial: result.inTrial,
+        productId: p.productID,
+        months: plan?.months,
+        value: result.inTrial ? null : price,
+        currency: raw is ProductDetails ? raw.currencyCode : null,
+      );
+    } on Exception catch (e) {
+      debugPrint('Subscription not reported to Meta: $e');
+    }
+  }
+
   /// When the native service must stop analysing by itself.
   @visibleForTesting
   DateTime? get lockAt {
-    if (!_config.paywallEnabled) return null;
+    if (!_paywall) return null;
     if (!isSubscribed) return _clock();
     return _entitlement.expiresAt?.add(lockGrace);
   }
 
   Future<void> _pushLock() => TripReader.setLockAt(lockAt);
+
+  /// Lets the native service re-check billing while the app stays closed
+  /// (renewals, billing switched on), with this install's purchase token
+  /// once one was verified.
+  Future<void> _pushBilling({String? productId, String? purchaseToken}) async {
+    if (!SupportApiConfig.isConfigured) return;
+    try {
+      final base = SupportApiConfig.baseUrl;
+      await TripReader.setBilling(
+        // A blank base turns the service's own check off (freeTest builds).
+        apiBase: freeTest
+            ? ''
+            : base.endsWith('/')
+            ? base.substring(0, base.length - 1)
+            : base,
+        apiToken: SupportApiConfig.token,
+        productId: productId ?? _config.productId,
+        installId: await _prefs.installId(),
+        purchaseToken: purchaseToken,
+      );
+    } on Exception catch (e) {
+      debugPrint('Billing info not pushed: $e');
+    }
+  }
 
   void _setBusy(bool value, {Object? error = _keep}) {
     _busy = value;

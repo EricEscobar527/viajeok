@@ -540,4 +540,40 @@ class AppLocalizationsEs extends AppLocalizations {
   String labelsCount(int count, int max) {
     return '$count de $max';
   }
+
+  @override
+  String get supportMyTickets => 'Mis reportes';
+
+  @override
+  String get supportTicketNewReply => 'Respuesta nueva';
+
+  @override
+  String get supportTicketAnswered => 'Respondido';
+
+  @override
+  String get supportTicketInReview => 'En revisión';
+
+  @override
+  String get supportTicketResolved => 'Resuelto';
+
+  @override
+  String supportTicketDate(DateTime date) {
+    final intl.DateFormat dateDateFormat = intl.DateFormat.yMMMd(localeName);
+    final String dateString = dateDateFormat.format(date);
+
+    return '$dateString';
+  }
+
+  @override
+  String get supportTicketYourReport => 'Tu reporte';
+
+  @override
+  String get supportTicketReplyFrom => 'Equipo ViajeOK';
+
+  @override
+  String get supportTicketNoReply =>
+      'Aún no hay respuesta. El tiempo promedio de respuesta es de 12 horas.';
+
+  @override
+  String get supportNewReplyTooltip => 'Soporte: tienes una respuesta nueva';
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -10,13 +11,19 @@ import '../platform/device_info.dart';
 import '../platform/reader_diagnostics.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
+import 'support_inbox.dart';
+import 'ticket_screen.dart';
 
 /// Support form: pick the problem, fill the fields it needs, send.
 class SupportScreen extends StatefulWidget {
-  SupportScreen({super.key, SupportApi? api, this.subscriptions})
-    : api = api ?? SupportApi.create();
+  SupportScreen({super.key, SupportApi? api, this.subscriptions, this.inbox})
+    : api = api ?? inbox?.api ?? SupportApi.create();
 
   final SupportApi api;
+
+  /// This install's earlier reports and their replies ("Mis reportes");
+  /// null hides them.
+  final SupportInbox? inbox;
 
   /// For the "free until" note under the privacy link; null hides it.
   final SubscriptionController? subscriptions;
@@ -39,6 +46,25 @@ class _SupportScreenState extends State<SupportScreen> {
   RideApp? _rideApp;
   List<XFile> _screenshots = [];
   bool _sending = false;
+
+  /// Replies newer than this are marked "Respuesta nueva" during this visit.
+  DateTime? _seenBefore;
+
+  bool _isNew(SupportThread thread) {
+    final last = thread.lastReplyAt;
+    final seen = _seenBefore;
+    return last != null && (seen == null || last.isAfter(seen));
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final inbox = widget.inbox;
+    if (inbox != null) {
+      _seenBefore = inbox.prefs.supportRepliesSeenAt;
+      inbox.refresh().then((_) => inbox.markSeen());
+    }
+  }
 
   @override
   void dispose() {
@@ -98,6 +124,7 @@ class _SupportScreenState extends State<SupportScreen> {
           email: _email.text.trim(),
           rideApp: detailed ? _rideApp : null,
           message: text.isEmpty ? null : text,
+          installId: await widget.inbox?.prefs.installId(),
           screenshotPaths: detailed
               ? [for (final s in _screenshots) s.path]
               : const [],
@@ -119,6 +146,10 @@ class _SupportScreenState extends State<SupportScreen> {
         ),
       );
       return;
+    }
+    if (widget.inbox case final inbox?) {
+      await inbox.prefs.setSupportTicketSent();
+      unawaited(inbox.refresh());
     }
     if (!mounted) return;
     setState(() => _sending = false);
@@ -160,6 +191,35 @@ class _SupportScreenState extends State<SupportScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
             children: [
+              if (widget.inbox case final inbox?)
+                ListenableBuilder(
+                  listenable: inbox,
+                  builder: (context, _) => inbox.threads.isEmpty
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: const EdgeInsets.only(bottom: 20),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _Label(t.supportMyTickets),
+                              for (final thread in inbox.threads)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: TicketCard(
+                                    thread: thread,
+                                    isNew: _isNew(thread),
+                                    onTap: () => Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) =>
+                                            TicketScreen(thread: thread),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                ),
               _Label(t.supportIssueLabel),
               FormField<SupportIssue>(
                 validator: (_) =>

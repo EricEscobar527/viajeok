@@ -31,18 +31,25 @@ SubscriptionController _controller(
   FakeBackend? backend,
   FakeStore? store,
   int? appBuild,
+  FakeAdEvents? ads,
 }) => SubscriptionController(
   prefs: prefs,
   backend: backend ?? FakeBackend(),
   store: store ?? FakeStore(),
   appBuild: appBuild,
   clock: () => now,
+  adEvents: ads ?? FakeAdEvents(),
 );
 
 /// Lets purchase-stream events and the futures they start run.
 Future<void> _settle() => Future<void>.delayed(Duration.zero);
 
 void main() {
+  test('normal builds charge: the FREE_TEST switch is off', () {
+    // Only a local test build passes --dart-define=FREE_TEST=true.
+    expect(SubscriptionController.freeTest, isFalse);
+  });
+
   group('SubscriptionController', () {
     test('is free until the backend turns billing on', () async {
       final subs = _controller(await _prefs());
@@ -117,6 +124,96 @@ void main() {
       expect(subs.error, SubscriptionError.verifyFailed);
       expect(subs.needsSubscription, isTrue);
       expect(store.completed, hasLength(1));
+    });
+
+    group('Meta events', () {
+      test('a new trial is reported once', () async {
+        final ads = FakeAdEvents();
+        final store = FakeStore(offered: FakeStore.monthlyPlan);
+        final subs = _controller(
+          await _prefs(),
+          backend: FakeBackend(config: paid, entitlement: active),
+          store: store,
+          ads: ads,
+        );
+        await subs.start();
+        await subs.loadProduct();
+        await subs.buy();
+        await _settle();
+        expect(ads.sent, [
+          {
+            'trial': true,
+            'productId': RemoteConfig.defaultProductId,
+            'months': 1,
+            'value': null,
+          },
+        ]);
+
+        // Play delivers the same purchase again: not counted twice.
+        store.emit([FakeStore.purchase('new-token', PurchaseStatus.purchased)]);
+        await _settle();
+        expect(ads.sent, hasLength(1));
+      });
+
+      test('a paid plan is reported with its price', () async {
+        final ads = FakeAdEvents();
+        final subs = _controller(
+          await _prefs(),
+          backend: FakeBackend(
+            config: paid,
+            entitlement: Entitlement(
+              active: true,
+              expiresAt: now.add(const Duration(days: 90)),
+            ),
+          ),
+          store: FakeStore(
+            plans: [FakeStore.monthlyPlan, FakeStore.quarterlyPlan],
+          ),
+          ads: ads,
+        );
+        await subs.start();
+        await subs.loadProduct();
+        subs.select(subs.plans.last);
+        await subs.buy();
+        await _settle();
+        expect(ads.sent.single, {
+          'trial': false,
+          'productId': RemoteConfig.defaultProductId,
+          'months': 3,
+          'value': 200.0,
+        });
+      });
+
+      test('subscriptions restored at launch are not reported', () async {
+        final ads = FakeAdEvents();
+        final store = FakeStore()
+          ..owned.add(FakeStore.purchase('tok', PurchaseStatus.restored));
+        final subs = _controller(
+          await _prefs(),
+          backend: FakeBackend(config: paid, entitlement: active),
+          store: store,
+          ads: ads,
+        );
+        await subs.start();
+        await _settle();
+        expect(subs.needsSubscription, isFalse);
+        expect(ads.sent, isEmpty);
+      });
+
+      test('a purchase the backend did not confirm is not reported', () async {
+        final ads = FakeAdEvents();
+        final subs = _controller(
+          await _prefs(),
+          backend: FakeBackend(config: paid),
+          store: FakeStore(offered: FakeStore.monthly),
+          ads: ads,
+        );
+        await subs.start();
+        await subs.loadProduct();
+        await subs.buy();
+        await _settle();
+        expect(ads.sent, isEmpty);
+      });
     });
 
     test('asks old builds to update', () async {

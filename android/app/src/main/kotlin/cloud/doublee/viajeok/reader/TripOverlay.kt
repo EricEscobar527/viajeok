@@ -10,6 +10,7 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextUtils
 import android.text.style.ForegroundColorSpan
+import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -126,8 +127,75 @@ class TripOverlay(private val context: Context) {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             y = topFor(app)
         }
-        wm.addView(view, params)
-        card = view
+        add(view, params)
+    }
+
+    /**
+     * A message instead of a verdict (e.g. "analysis stopped, open
+     * ViajeOK"), same card with an amber "!" band, placed like the popup.
+     */
+    fun showNotice(title: String, body: String, app: String?) {
+        hide()
+        val radius = dp(CORNER_DP).toFloat()
+        val band = TextView(context).apply {
+            text = "!"
+            setTextColor(BACKGROUND)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            minWidth = dp(34)
+            background = GradientDrawable().apply {
+                setColor(AMBER)
+                cornerRadii = floatArrayOf(radius, radius, 0f, 0f, 0f, 0f, radius, radius)
+            }
+        }
+        val screenMax = context.resources.displayMetrics.widthPixels - dp(16)
+        val content = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(7), dp(14), dp(7))
+            addView(text(title, 15f, AMBER, bold = true))
+            addView(text(body, DETAIL_SP, SECONDARY).apply { maxWidth = screenMax - dp(70) })
+        }
+        val view = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = GradientDrawable().apply {
+                setColor(BACKGROUND)
+                cornerRadius = radius
+                setStroke(dp(1), BORDER)
+            }
+            addView(band, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT))
+            addView(content)
+        }
+        view.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        val params = WindowManager.LayoutParams(
+            minOf(view.measuredWidth, screenMax),
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            y = topFor(app)
+        }
+        add(view, params)
+    }
+
+    /**
+     * Android refuses the window (BadTokenException) when the service is
+     * being unbound right then (permission turned off, service killed,
+     * reboot): that popup is dropped instead of crashing the app. Seen
+     * once in Play Console (1.0.15, Dec 4, 2026).
+     */
+    private fun add(view: LinearLayout, params: WindowManager.LayoutParams) {
+        try {
+            wm.addView(view, params)
+            card = view
+        } catch (e: RuntimeException) {
+            Log.w("ViajeOK", "popup not shown: $e")
+            card = null
+        }
     }
 
     fun hide() {
@@ -198,6 +266,9 @@ class TripOverlay(private val context: Context) {
         val GREEN = Color.parseColor("#34D399")
         val RED = Color.parseColor("#F87171")
         val SECONDARY = Color.parseColor("#B4BAC2")
+
+        /** The app's AppColors.warning. */
+        val AMBER = Color.parseColor("#FBBF24")
         /** The user's label: light gray, softer than plain white. */
         val LABEL = Color.parseColor("#C9CED6")
         val BORDER = Color.parseColor("#434A53")

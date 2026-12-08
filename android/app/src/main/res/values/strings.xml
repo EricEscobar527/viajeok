@@ -2,4 +2,7 @@
 <resources>
     <string name="trip_reader_label">ViajeOK – Lectura de viajes</string>
     <string name="trip_reader_description">Lee el precio y la distancia de las ofertas de viaje en DiDi Conductor, Uber Driver, SoyRappi e inDrive para mostrarte si conviene. Solo funciona dentro de esas cuatro apps y mientras el análisis está activo.</string>
+    <!-- Shown over the ride app when billing stopped the analysis (TripReaderService). -->
+    <string name="lock_notice_title">ViajeOK está en pausa</string>
+    <string name="lock_notice_body">Abre ViajeOK para seguir recibiendo alertas.</string>
 </resources>

@@ -5,6 +5,7 @@ import 'package:viajeok/billing/billing_api.dart';
 import 'package:viajeok/billing/store.dart';
 import 'package:viajeok/billing/subscription_controller.dart';
 import 'package:viajeok/data/app_prefs.dart';
+import 'package:viajeok/platform/ad_events.dart';
 
 class FakeBackend implements BillingBackend {
   FakeBackend({this.config, this.entitlement});
@@ -109,6 +110,25 @@ class FakeStore implements Store {
   @override
   Future<void> complete(PurchaseDetails purchase) async =>
       completed.add(purchase);
+}
+
+/// What the app would have sent to Meta.
+class FakeAdEvents implements AdEvents {
+  final sent = <Map<String, Object?>>[];
+
+  @override
+  Future<void> subscribed({
+    required bool trial,
+    required String productId,
+    int? months,
+    double? value,
+    String? currency,
+  }) async => sent.add({
+    'trial': trial,
+    'productId': productId,
+    'months': months,
+    'value': value,
+  });
 }
 
 SubscriptionController freeController(AppPrefs prefs) => SubscriptionController(

@@ -51,9 +51,14 @@ class SupportTicket {
     this.screenshotPaths = const [],
     this.device,
     this.diagnostics,
+    this.installId,
   });
 
   final SupportIssue issue;
+
+  /// This install's random id (AppPrefs.installId), so the app can later
+  /// list this install's reports and their replies ([SupportApi.myTickets]).
+  final String? installId;
 
   /// The phone's local date/time when the report was sent.
   final DateTime sentAt;
@@ -96,6 +101,7 @@ class SupportTicket {
     'phone_model': ?phoneModel,
     'message': ?fullMessage,
     'device_time': isoWithOffset(sentAt),
+    'install_id': ?installId,
     if (device case final d?) ...{
       'app_version': d.appVersion,
       'app_build': '${d.appBuild}',
@@ -118,6 +124,78 @@ String isoWithOffset(DateTime t) {
   return '${t.year.toString().padLeft(4, '0')}-${two(t.month)}-${two(t.day)}'
       'T${two(t.hour)}:${two(t.minute)}:${two(t.second)}'
       '$sign${two(abs.inHours)}:${two(abs.inMinutes % 60)}';
+}
+
+/// One of this install's reports as the backend lists it, with the support
+/// team's replies.
+class SupportThread {
+  const SupportThread({
+    required this.folio,
+    required this.status,
+    this.issue,
+    this.createdAt,
+    this.message,
+    this.replies = const [],
+  });
+
+  final String folio;
+
+  /// The backend's status code (e.g. "nuevo", "en_proceso", "resuelto").
+  final String status;
+  final String? issue;
+  final DateTime? createdAt;
+
+  /// As stored: the user's text plus the ride app and diagnostics.
+  final String? message;
+  final List<SupportReply> replies;
+
+  bool get resolved => const {
+    'resuelto',
+    'resolved',
+    'cerrado',
+    'closed',
+  }.contains(status.toLowerCase());
+
+  DateTime? get lastReplyAt => replies
+      .map((r) => r.createdAt)
+      .nonNulls
+      .fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
+
+  /// Only what the user wrote: the ride app line and the diagnostics the
+  /// app appended ([SupportTicket.fullMessage]) are left out.
+  String? get userText {
+    final parts = <String>[];
+    for (final part in (message ?? '').split('\n\n')) {
+      final p = part.trim();
+      if (p.startsWith('App de viajes:') || p.startsWith('--- Diagn')) break;
+      if (p.isNotEmpty) parts.add(p);
+    }
+    return parts.isEmpty ? null : parts.join('\n\n');
+  }
+
+  factory SupportThread.fromJson(Map<String, Object?> j) => SupportThread(
+    folio: '${j['folio'] ?? ''}',
+    status: '${j['status'] ?? ''}',
+    issue: j['issue'] as String?,
+    createdAt: DateTime.tryParse('${j['created_at'] ?? ''}')?.toLocal(),
+    message: j['message'] as String?,
+    replies: [
+      for (final r in (j['replies'] as List?) ?? const [])
+        if (r is Map<String, Object?>) SupportReply.fromJson(r),
+    ],
+  );
+}
+
+class SupportReply {
+  const SupportReply({required this.body, this.createdAt});
+
+  final String body;
+  final DateTime? createdAt;
+
+  factory SupportReply.fromJson(Map<String, Object?> j) => SupportReply(
+    body: '${j['body'] ?? ''}',
+    createdAt: DateTime.tryParse('${j['created_at'] ?? ''}')?.toLocal(),
+  );
 }
 
 /// What the backend answered for a created ticket.
@@ -155,6 +233,9 @@ class SupportApiException implements Exception {
 /// Sends support reports. The form only depends on this interface.
 abstract interface class SupportApi {
   Future<SupportReceipt> submit(SupportTicket ticket);
+
+  /// This install's reports, newest first, with the team's replies.
+  Future<List<SupportThread>> myTickets(String installId);
 
   /// The real backend when [SupportApiConfig.baseUrl] is configured;
   /// otherwise every send fails, so a build made without the config
@@ -208,6 +289,13 @@ class UnconfiguredSupportApi implements SupportApi {
       'Support API not configured',
     );
   }
+
+  @override
+  Future<List<SupportThread>> myTickets(String installId) async =>
+      throw const SupportApiException(
+        SupportFailure.unavailable,
+        'Support API not configured',
+      );
 }
 
 /// Real backend client: one multipart/form-data POST to
@@ -291,6 +379,50 @@ class HttpSupportApi implements SupportApi {
       400 => SupportFailure.invalid,
       _ => SupportFailure.unavailable,
     }, 'HTTP $code: ${response.body}');
+  }
+
+  /// `GET <baseUrl>/support/tickets?install_id=<id>` → `{"tickets": [{folio,
+  /// status, issue, created_at, message, replies: [{body, created_at}]}]}`.
+  @override
+  Future<List<SupportThread>> myTickets(String installId) async {
+    final http.Response response;
+    try {
+      response = await _client
+          .get(
+            baseUrl
+                .resolve(SupportApiConfig.ticketsPath)
+                .replace(queryParameters: {'install_id': installId}),
+            headers: {
+              'Authorization': 'Bearer $token',
+              'Accept': 'application/json',
+            },
+          )
+          .timeout(SupportApiConfig.timeout);
+    } on Exception catch (e) {
+      throw SupportApiException(SupportFailure.unavailable, '$e');
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw SupportApiException(
+        SupportFailure.unavailable,
+        'HTTP ${response.statusCode}: ${response.body}',
+      );
+    }
+    Object? decoded;
+    try {
+      decoded = jsonDecode(response.body);
+    } on FormatException {
+      decoded = null;
+    }
+    final list = decoded is Map<String, Object?> ? decoded['tickets'] : decoded;
+    final threads = [
+      for (final t in list is List ? list : const [])
+        if (t is Map<String, Object?>) SupportThread.fromJson(t),
+    ];
+    threads.sort(
+      (a, b) =>
+          (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)),
+    );
+    return threads;
   }
 
   static Map<String, Object?> _json(String body) {

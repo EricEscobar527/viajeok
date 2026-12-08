@@ -18,6 +18,9 @@ class _FakeApi implements SupportApi {
     sent.add(ticket);
     return const SupportReceipt(id: 'x', folio: 'SOP-000042');
   }
+
+  @override
+  Future<List<SupportThread>> myTickets(String installId) async => const [];
 }
 
 Future<void> _open(WidgetTester tester, SupportApi api) async {

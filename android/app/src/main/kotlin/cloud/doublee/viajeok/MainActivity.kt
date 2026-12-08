@@ -6,11 +6,15 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import cloud.doublee.viajeok.reader.ReadStats
 import cloud.doublee.viajeok.reader.ReaderState
 import cloud.doublee.viajeok.reader.TripReaderService
+import com.facebook.FacebookSdk
+import com.facebook.appevents.AppEventsConstants
+import com.facebook.appevents.AppEventsLogger
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -57,6 +61,13 @@ class MainActivity : FlutterActivity() {
                         reader.lockAt = (call.arguments as Number).toLong()
                         result.success(null)
                     }
+                    // For BillingSync: re-checking billing without the app.
+                    "setBilling" -> {
+                        reader.setBilling(call.arguments as Map<*, *>)
+                        result.success(null)
+                    }
+                    // New trial/subscription for Meta ads (lib/platform/ad_events.dart).
+                    "logSubscription" -> result.success(logSubscription(call.arguments as Map<*, *>))
                     "openUrl" -> result.success(openUrl(call.arguments as String))
                     // Battery / autostart live on the app's own settings page.
                     "openAppSettings" -> {
@@ -83,6 +94,38 @@ class MainActivity : FlutterActivity() {
 
     private fun openServiceSettings() {
         startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+    }
+
+    /**
+     * Meta's standard StartTrial / Subscribe events, so ads can be measured
+     * by subscriptions. Only the plan and its price; never trip data. false
+     * when the SDK is off (debug builds) or anything fails.
+     */
+    private fun logSubscription(args: Map<*, *>): Boolean = try {
+        if (!FacebookSdk.isInitialized()) {
+            false
+        } else {
+            val params = Bundle().apply {
+                putString(AppEventsConstants.EVENT_PARAM_CONTENT_ID, args["productId"] as? String)
+                (args["months"] as? Number)?.let { putString(AppEventsConstants.EVENT_PARAM_CONTENT_TYPE, "${it.toInt()}m") }
+                putString(AppEventsConstants.EVENT_PARAM_CURRENCY, args["currency"] as? String ?: "MXN")
+            }
+            val logger = AppEventsLogger.newLogger(applicationContext)
+            if (args["trial"] == true) {
+                logger.logEvent(AppEventsConstants.EVENT_NAME_START_TRIAL, params)
+            } else {
+                val value = (args["value"] as? Number)?.toDouble()
+                if (value != null) {
+                    logger.logEvent(AppEventsConstants.EVENT_NAME_SUBSCRIBE, value, params)
+                } else {
+                    logger.logEvent(AppEventsConstants.EVENT_NAME_SUBSCRIBE, params)
+                }
+            }
+            logger.flush()
+            true
+        }
+    } catch (_: Exception) {
+        false
     }
 
     /** false when no app can open [url] (e.g. market:// without Play). */

@@ -208,5 +208,23 @@
         "type": "int"
       }
     }
-  }
+  },
+  "supportMyTickets": "My reports",
+  "supportTicketNewReply": "New reply",
+  "supportTicketAnswered": "Answered",
+  "supportTicketInReview": "In review",
+  "supportTicketResolved": "Resolved",
+  "supportTicketDate": "{date}",
+  "@supportTicketDate": {
+    "placeholders": {
+      "date": {
+        "type": "DateTime",
+        "format": "yMMMd"
+      }
+    }
+  },
+  "supportTicketYourReport": "Your report",
+  "supportTicketReplyFrom": "ViajeOK team",
+  "supportTicketNoReply": "No reply yet. We answer in 12 hours on average.",
+  "supportNewReplyTooltip": "Support: you have a new reply"
 }

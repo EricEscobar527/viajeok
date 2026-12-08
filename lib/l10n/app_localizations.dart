@@ -937,6 +937,66 @@ abstract class AppLocalizations {
   /// In es, this message translates to:
   /// **'{count} de {max}'**
   String labelsCount(int count, int max);
+
+  /// No description provided for @supportMyTickets.
+  ///
+  /// In es, this message translates to:
+  /// **'Mis reportes'**
+  String get supportMyTickets;
+
+  /// No description provided for @supportTicketNewReply.
+  ///
+  /// In es, this message translates to:
+  /// **'Respuesta nueva'**
+  String get supportTicketNewReply;
+
+  /// No description provided for @supportTicketAnswered.
+  ///
+  /// In es, this message translates to:
+  /// **'Respondido'**
+  String get supportTicketAnswered;
+
+  /// No description provided for @supportTicketInReview.
+  ///
+  /// In es, this message translates to:
+  /// **'En revisión'**
+  String get supportTicketInReview;
+
+  /// No description provided for @supportTicketResolved.
+  ///
+  /// In es, this message translates to:
+  /// **'Resuelto'**
+  String get supportTicketResolved;
+
+  /// No description provided for @supportTicketDate.
+  ///
+  /// In es, this message translates to:
+  /// **'{date}'**
+  String supportTicketDate(DateTime date);
+
+  /// No description provided for @supportTicketYourReport.
+  ///
+  /// In es, this message translates to:
+  /// **'Tu reporte'**
+  String get supportTicketYourReport;
+
+  /// No description provided for @supportTicketReplyFrom.
+  ///
+  /// In es, this message translates to:
+  /// **'Equipo ViajeOK'**
+  String get supportTicketReplyFrom;
+
+  /// No description provided for @supportTicketNoReply.
+  ///
+  /// In es, this message translates to:
+  /// **'Aún no hay respuesta. El tiempo promedio de respuesta es de 12 horas.'**
+  String get supportTicketNoReply;
+
+  /// No description provided for @supportNewReplyTooltip.
+  ///
+  /// In es, this message translates to:
+  /// **'Soporte: tienes una respuesta nueva'**
+  String get supportNewReplyTooltip;
 }
 
 class _AppLocalizationsDelegate

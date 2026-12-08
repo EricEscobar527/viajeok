@@ -5,13 +5,14 @@ import '../billing/subscription_controller.dart';
 import '../data/app_prefs.dart';
 import '../l10n/app_localizations.dart';
 import '../settings/settings_screen.dart';
+import '../support/support_inbox.dart';
 import '../support/support_screen.dart';
 import '../theme/app_theme.dart';
 import 'panel_screen.dart';
 
 /// Main screen after onboarding: header + the analysis panel. Support is
 /// reached from the header instead of a bottom bar.
-class HomeShell extends StatelessWidget {
+class HomeShell extends StatefulWidget {
   const HomeShell({
     super.key,
     required this.prefs,
@@ -22,8 +23,38 @@ class HomeShell extends StatelessWidget {
   final SubscriptionController subscriptions;
 
   @override
+  State<HomeShell> createState() => _HomeShellState();
+}
+
+class _HomeShellState extends State<HomeShell> {
+  // Replies to this install's reports: one request per launch, and only
+  // once a report was sent (SupportInbox.refresh).
+  late final SupportInbox _inbox = SupportInbox(prefs: widget.prefs);
+
+  @override
+  void initState() {
+    super.initState();
+    _inbox.refresh();
+  }
+
+  @override
+  void dispose() {
+    _inbox.dispose();
+    super.dispose();
+  }
+
+  void _openSupport() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) =>
+          SupportScreen(subscriptions: widget.subscriptions, inbox: _inbox),
+    ),
+  );
+
+  @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
+    final prefs = widget.prefs;
+    final subscriptions = widget.subscriptions;
     return Scaffold(
       body: SafeArea(
         child: Column(
@@ -53,18 +84,26 @@ class HomeShell extends StatelessWidget {
                       ),
                     ),
                   ),
-                  IconButton(
-                    tooltip: t.supportTitle,
-                    icon: const Icon(
-                      Icons.help_outline_rounded,
-                      color: AppColors.textSecondary,
-                    ),
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) =>
-                            SupportScreen(subscriptions: subscriptions),
-                      ),
-                    ),
+                  ListenableBuilder(
+                    listenable: _inbox,
+                    builder: (context, _) {
+                      final news = _inbox.hasNewReply;
+                      return IconButton(
+                        tooltip: news
+                            ? t.supportNewReplyTooltip
+                            : t.supportTitle,
+                        icon: Badge(
+                          isLabelVisible: news,
+                          backgroundColor: AppColors.accent,
+                          smallSize: 8,
+                          child: const Icon(
+                            Icons.help_outline_rounded,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                        onPressed: _openSupport,
+                      );
+                    },
                   ),
                 ],
               ),

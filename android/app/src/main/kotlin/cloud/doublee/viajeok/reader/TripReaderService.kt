@@ -12,6 +12,7 @@ import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import cloud.doublee.viajeok.R
 
 /**
  * "Lectura de pantalla": reads the trip offer from DiDi/Uber/Rappi while analysis
@@ -23,6 +24,7 @@ class TripReaderService : AccessibilityService() {
     private lateinit var state: ReaderState
     private lateinit var overlay: TripOverlay
     private lateinit var ocr: ScreenOcr
+    private lateinit var billing: BillingSync
     private val handler = Handler(Looper.getMainLooper())
     private var debug = false
 
@@ -68,13 +70,20 @@ class TripReaderService : AccessibilityService() {
         debug = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         ReadStats.reset()
         ocr = ScreenOcr(this, debug)
+        billing = BillingSync(state, debug)
         Log.i(TAG, "reader connected, ocr supported=${ocr.isSupported}")
         getSharedPreferences("trip_reader", Context.MODE_PRIVATE)
             .registerOnSharedPreferenceChangeListener(prefsListener)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
-        if (!state.running) return
+        // Billing is re-checked here too, not only when the app is opened.
+        // Guarded: nothing in it may ever get in the way of reading offers.
+        runCatching { billing.maybeRun() }
+        if (!state.running) {
+            runCatching { if (state.stoppedByLock) maybeShowLockNotice(event.packageName?.toString()) }
+            return
+        }
         val pkg = event.packageName?.toString() ?: return
         if (debug) Log.v(TAG, "event ${AccessibilityEvent.eventTypeToString(event.eventType)} pkg=$pkg")
         if (pkg !in state.packages) return
@@ -84,6 +93,21 @@ class TripReaderService : AccessibilityService() {
             polling = true
             handler.postDelayed(poll, POLL_MS)
         }
+    }
+
+    /**
+     * Analysis was on but billing stopped it (no subscription, or it
+     * lapsed): tells the driver over the ride app, at most every
+     * [LOCK_NOTICE_EVERY_MS], instead of alerts silently stopping.
+     */
+    private fun maybeShowLockNotice(pkg: String?) {
+        if (pkg == null || pkg !in state.packages || overlay.isShowing) return
+        val now = System.currentTimeMillis()
+        if (now - state.lockNoticeAt in 0 until LOCK_NOTICE_EVERY_MS) return
+        state.lockNoticeAt = now
+        overlay.showNotice(getString(R.string.lock_notice_title), getString(R.string.lock_notice_body), pkg)
+        hidePending = true
+        handler.postDelayed(hide, LOCK_NOTICE_MS)
     }
 
     /** Package of the app in front; kept when its window is hidden from us. */
@@ -341,6 +365,8 @@ class TripReaderService : AccessibilityService() {
         private const val POLL_MS = 1200L
         private const val NOTE_EVERY_MS = 30_000L
         private const val SAMPLE_MS = 6000L
+        private const val LOCK_NOTICE_MS = 8000L
+        private const val LOCK_NOTICE_EVERY_MS = 3 * 3_600_000L
         private const val MAX_FAST_RETRIES = 2
         private const val RETRY_SLACK_MS = 30L
 
