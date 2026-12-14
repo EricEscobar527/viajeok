@@ -70,4 +70,16 @@ class BillingSyncTest {
         assertEquals(1_765_711_162_000L, BillingSync.parseTime("2025-12-14T05:19:22-06:00"))
         assertEquals(null, BillingSync.parseTime(""))
     }
+
+    @Test
+    fun aCheckThatRacedANewPurchaseIsDropped() {
+        // Seen on the owner's phone: locked with a lapsed tester purchase, a
+        // check was in flight when they bought again; it must not lock again.
+        val now = 1_000_000_000_000L
+        assertTrue(BillingSync.changedMeanwhile(now, "old", now + 3 * DAY, "new"))
+        assertTrue(BillingSync.changedMeanwhile(now, "old", now + 3 * DAY, "old"))
+        assertTrue(BillingSync.changedMeanwhile(now, null, now, "new"))
+        assertFalse(BillingSync.changedMeanwhile(now, "old", now, "old"))
+        assertFalse(BillingSync.changedMeanwhile(0L, null, 0L, null))
+    }
 }

@@ -40,9 +40,11 @@ class BillingSync(private val state: ReaderState, private val debug: Boolean) {
 
     private fun run() {
         val base = state.apiBase ?: return
+        // What the app had pushed when this check started; see [changedMeanwhile].
+        val startLock = state.lockAt
+        val token = state.purchaseToken
         val config = request("$base/app/config", null) ?: return
         val paywall = config.optBoolean("paywall_enabled", false)
-        val token = state.purchaseToken
         val entitlement = if (paywall && token != null) {
             val body = JSONObject()
                 .put("package_name", PACKAGE)
@@ -56,6 +58,10 @@ class BillingSync(private val state: ReaderState, private val debug: Boolean) {
         }
         val now = System.currentTimeMillis()
         val lock = decideLock(paywall, entitlement, state.lockAt, now)
+        if (changedMeanwhile(startLock, token, state.lockAt, state.purchaseToken)) {
+            if (debug) Log.d(TAG, "billing check dropped: the app updated billing meanwhile")
+            return
+        }
         if (debug) Log.d(TAG, "billing check: paywall=$paywall token=${token != null} entitlement=$entitlement lock ${state.lockAt} -> $lock")
         if (lock != state.lockAt) state.lockAt = lock
     }
@@ -131,6 +137,15 @@ class BillingSync(private val state: ReaderState, private val debug: Boolean) {
             current == 0L -> now
             else -> current
         }
+
+        /**
+         * The app pushed a new lock or purchase token while this check was
+         * on the network (e.g. the driver bought right then): the app's
+         * answer is newer, so the check must not overwrite it with one based
+         * on the old purchase.
+         */
+        fun changedMeanwhile(startLock: Long, startToken: String?, lockNow: Long, tokenNow: String?): Boolean =
+            lockNow != startLock || tokenNow != startToken
 
         fun parseTime(iso: String): Long? = runCatching { Instant.parse(iso).toEpochMilli() }.getOrNull()
             ?: runCatching { java.time.OffsetDateTime.parse(iso).toInstant().toEpochMilli() }.getOrNull()

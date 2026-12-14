@@ -175,6 +175,7 @@ class _PanelScreenState extends State<PanelScreen> with WidgetsBindingObserver {
       }
       return;
     }
+    await subs.syncLock();
     await TripReader.pushConfig(widget.prefs);
     await TripReader.setRunning(true);
     await _refresh();

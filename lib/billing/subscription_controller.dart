@@ -275,6 +275,11 @@ class SubscriptionController extends ChangeNotifier {
 
   Future<void> _pushLock() => TripReader.setLockAt(lockAt);
 
+  /// Re-sends the lock before ▶ starts the analysis: the service's own
+  /// billing check may have stored an older one (a check with a lapsed
+  /// purchase that finished right after a new purchase).
+  Future<void> syncLock() => _pushLock();
+
   /// Lets the native service re-check billing while the app stays closed
   /// (renewals, billing switched on), with this install's purchase token
   /// once one was verified.
