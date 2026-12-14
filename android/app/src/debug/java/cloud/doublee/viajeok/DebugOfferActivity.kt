@@ -112,13 +112,17 @@ class DebugOfferActivity : Activity() {
         val recognizer = com.google.mlkit.vision.text.TextRecognition.getClient(
             com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS,
         )
+        val started = android.os.SystemClock.elapsedRealtime()
         recognizer.process(com.google.mlkit.vision.common.InputImage.fromBitmap(shot, 0))
             .addOnSuccessListener { result ->
+                val ocrMs = android.os.SystemClock.elapsedRealtime() - started
                 val lines = result.textBlocks.flatMap { it.lines }
                     .sortedBy { it.boundingBox?.top ?: 0 }
                     .map { it.text }
+                val parseStart = System.nanoTime()
                 val offer = cloud.doublee.viajeok.reader.TripParser.parse(lines, app)
-                Log.d(TAG, "debug-ocr $name lines(${lines.size})=${lines.joinToString(" | ")} offer=$offer")
+                val parseUs = (System.nanoTime() - parseStart) / 1000
+                Log.d(TAG, "debug-ocr $name ocr=${ocrMs}ms parse=${parseUs}us size=${shot.width}x${shot.height} lines(${lines.size})=${lines.joinToString(" | ")} offer=$offer")
             }
             .addOnFailureListener { Log.w(TAG, "debug-ocr $name failed", it) }
     }

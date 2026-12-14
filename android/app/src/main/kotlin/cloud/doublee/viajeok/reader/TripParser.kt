@@ -56,8 +56,9 @@ object TripParser {
     // "1 h 5 min (12.3 km)", "8 min (1.8 km)", "3 min (800 m)". OCR also
     // reads "km" as "knm" or "krn". Uber also writes "18 mín" and, on some
     // phones, "A 2 min y (0.5 km)": one stray letter before "(" is allowed.
+    // An added delivery's total is "Total: + 26 min (+ 10.8 km)".
     private val leg = Regex(
-        """(?:(\d+)\s*h\s*)?(\d+)\s*m[ií]n\w*\s*(?:[A-Za-z]\s*)?\(\s*(\d+(?:[.,]\d+)?)\s*(k(?:rn|[mn]{1,2})|m)\s*\)""",
+        """(?:(\d+)\s*h\s*)?(\d+)\s*m[ií]n\w*\s*(?:[A-Za-z]\s*)?\(\s*\+?\s*(\d+(?:[.,]\d+)?)\s*(k(?:rn|[mn]{1,2})|m)\s*\)""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -111,9 +112,18 @@ object TripParser {
     // seen live on Uber) has no digit for [numberToken] to anchor on.
     private val minuteDigits = Regex("""(?<![A-Za-zÀ-ÿ0-9])(?=[OolI|]*[lI|])[OolI|]{1,2}(?=\s*m[ií]n(?![A-Za-zÀ-ÿ]))""")
 
+    // "3 h 1 min" read as "3hlmin" (Uber, Dec 2026): the "1" glued between
+    // the hour's "h" and "min" has no digit for [numberToken] either.
+    private val minuteAfterHour = Regex("""(?<=\d\s{0,2}h\s{0,2})[lI|](?=\s*m[ií]n(?![A-Za-zÀ-ÿ]))""")
+
+    // A bold "$" read as "Ş" or "Ș" (Rappi, "Ş73.00"), only right before a number.
+    private val cedillaDollar = Regex("""[ŞȘ](?=\s?\d)""")
+
     internal fun ocrDigits(line: String): String =
         numberToken.replace(
-            minuteDigits.replace(hourDigit.replace(line, "1")) { m ->
+            minuteDigits.replace(
+                minuteAfterHour.replace(hourDigit.replace(cedillaDollar.replace(line, "\\$"), "1"), "1"),
+            ) { m ->
                 m.value.replace('O', '0').replace('o', '0').replace('l', '1').replace('I', '1').replace('|', '1')
             },
         ) { m ->
@@ -177,7 +187,7 @@ object TripParser {
     fun parse(texts: List<String>): TripOffer? {
         val clean = texts.map(::ocrDigits)
         val legs = legs(clean) ?: return null
-        val fare = fare(clean) ?: return null
+        val fare = fare(clean) ?: addedFare(clean) ?: return null
         return TripOffer(fare, legs.pickupMinutes, legs.pickupKm, legs.tripMinutes, legs.tripKm, legs.hasPickup)
     }
 
@@ -200,7 +210,15 @@ object TripParser {
     private fun rappiLegs(texts: List<String>): TripLegs? {
         val clean = texts.map(::ocrDigits)
         if (clean.none { rappiNewOrder.containsMatchIn(it) }) return null
-        val digits = clean.firstNotNullOfOrNull { rappiDistance.find(it) }?.groupValues?.get(1) ?: return null
+        // The distance chip sits next to the fare (beside, below, or on older
+        // cards a line or two above). Rappi's map now also has a scale bar
+        // ("500 m", "1 km") at its top, far above the card, so the distance
+        // nearest the fare's line wins (on a tie, the one below).
+        val fareAt = clean.indexOfFirst { line -> !notFareLine.containsMatchIn(line) && money.containsMatchIn(line) }
+        val found = clean.mapIndexedNotNull { i, line -> rappiDistance.find(line)?.let { i to it } }
+        val nearest = if (fareAt < 0) found.firstOrNull()
+        else found.minByOrNull { (i, _) -> kotlin.math.abs(i - fareAt) * 2 + if (i < fareAt) 1 else 0 }
+        val digits = nearest?.second?.groupValues?.get(1) ?: return null
         val km = rappiKm(digits)?.takeIf { it > 0 } ?: return null
         return TripLegs(0.0, 0.0, 0.0, km, hasPickup = false)
     }
@@ -254,8 +272,26 @@ object TripParser {
         if (found.size >= 3 && kotlin.math.abs(found[0].km - (found[1].km + found[2].km)) <= 0.5) {
             found = found.drop(1)
         }
+        // A delivery's card has one line, the whole route ("50 min • 19.9 km"),
+        // like the "Total:" of the other delivery card. Only on a delivery,
+        // so a ride whose second leg OCR missed never passes as one.
+        if (found.size == 1 && clean.any { deliveryCard.containsMatchIn(it) }) {
+            return TripLegs(0.0, 0.0, found[0].minutes, found[0].km, hasPickup = false)
+        }
         if (found.size < 2) return null
         return TripLegs(found[0].minutes, found[0].km, found[1].minutes, found[1].km, hasPickup = true)
+    }
+
+    private val deliveryCard = Regex("""\bentrega|\bpaquete|propinas""", RegexOption.IGNORE_CASE)
+
+    // Uber's "Agrega una entrega" card: its fare is what the delivery adds
+    // ("+ $36"), which [firstFare] otherwise skips as a bonus.
+    private val addedDelivery = Regex("""agrega\s*una\s*entrega""", RegexOption.IGNORE_CASE)
+    private val addedFareLine = Regex("""^\s*\+\s*\$\s?(\d+(?:\.\d{1,2})?)\s*$""")
+
+    private fun addedFare(texts: List<String>): Double? {
+        if (texts.none { addedDelivery.containsMatchIn(it) }) return null
+        return texts.firstNotNullOfOrNull { addedFareLine.find(it)?.groupValues?.get(1)?.toDoubleOrNull() }
     }
 
     // DiDi's accept button repeats the real fare ("Aceptar $46.04"), unlike

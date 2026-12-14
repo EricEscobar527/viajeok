@@ -25,7 +25,9 @@ package cloud.doublee.viajeok.reader
  * one gets it back before its last digit.
  *
  * "Aceptar por" and "Ofrece tu tarifa" are required: the request list also
- * has "Aceptar por" buttons, several at once, and isn't one offer.
+ * has "Aceptar por" buttons, several at once, and isn't one offer. A card
+ * with stops taller than the screen hides "Ofrece tu tarifa": then the
+ * "Solicitud de viaje" title and a single "Aceptar por" stand in for it.
  */
 object InDriveParser {
     // OCR can lose the button's first letters ("eptar por MXN40").
@@ -97,9 +99,20 @@ object InDriveParser {
         counterOffer.containsMatchIn(line) || acceptLine.containsMatchIn(line)
     }
 
-    fun mayShowCard(texts: List<String>): Boolean = texts.any { line ->
-        counterOffer.containsMatchIn(line) || acceptLine.containsMatchIn(line) || cardHint.containsMatchIn(line)
+    fun mayShowCard(texts: List<String>): Boolean {
+        val cardMark = texts.any { line ->
+            counterOffer.containsMatchIn(line) || acceptLine.containsMatchIn(line) || cardTitle.containsMatchIn(line)
+        }
+        if (cardMark) return true
+        // The request list shows fares and "~" distances too, but also the
+        // bottom tabs ("Demanda", "Desempeño"), which a card covers (never
+        // seen in a card's read, Dec 14, 2026 live test): no full-size pass
+        // for it, saving ~200–450 ms of OCR per read while the list is open.
+        if (texts.any { listTabs.containsMatchIn(it) }) return false
+        return texts.any { cardHint.containsMatchIn(it) }
     }
+
+    private val listTabs = Regex("""demanda|desempe[ñn]o""", RegexOption.IGNORE_CASE)
 
     // "Solicitud de viaje" is the card's title; "Solicitudes de viaje" is a
     // tab always shown at the bottom of the waiting screen, so it doesn't count.
@@ -108,8 +121,18 @@ object InDriveParser {
     /** The fare on the "Aceptar por" button, or null if there's no offer card. */
     fun acceptFare(texts: List<String>): Double? = fare(texts.map { it.trim() })
 
+    // A card with stops can be taller than the screen and push "Ofrece tu
+    // tarifa" off the bottom: then its "Solicitud de viaje" title and a
+    // single "Aceptar por" button identify it (the list has several buttons,
+    // and its tab says "Solicitudes").
+    private val cardTitle = Regex("""solicitud(?!es)\s*de\s*viaje""", RegexOption.IGNORE_CASE)
+
+    private fun isCard(texts: List<String>): Boolean =
+        texts.any { counterOffer.containsMatchIn(it) } ||
+            (texts.any { cardTitle.containsMatchIn(it) } && texts.count { acceptLine.containsMatchIn(it) } == 1)
+
     private fun fare(texts: List<String>): Double? {
-        if (texts.none { counterOffer.containsMatchIn(it) }) return null
+        if (!isCard(texts)) return null
         val button = texts.firstOrNull { acceptLine.containsMatchIn(it) } ?: return null
         val afterAccept = button.substring(acceptLine.find(button)!!.range.last + 1)
         amountIn(afterAccept)?.let { return it }

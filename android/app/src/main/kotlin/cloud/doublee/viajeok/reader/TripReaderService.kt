@@ -47,10 +47,18 @@ class TripReaderService : AccessibilityService() {
                 offerGone()
                 return
             }
+            inPoll = true
             scanScreen()
-            handler.postDelayed(this, POLL_MS)
+            inPoll = false
+            handler.postDelayed(this, nextPollDelay ?: POLL_MS)
+            nextPollDelay = null
         }
     }
+
+    // Set by [deferEventRead] when it runs inside a poll: that poll's next
+    // run is moved after the deferred read, instead of a second chain.
+    private var inPoll = false
+    private var nextPollDelay: Long? = null
     private var hidePending = false
     private val hide = Runnable {
         hidePending = false
@@ -87,6 +95,7 @@ class TripReaderService : AccessibilityService() {
         val pkg = event.packageName?.toString() ?: return
         if (debug) Log.v(TAG, "event ${AccessibilityEvent.eventTypeToString(event.eventType)} pkg=$pkg")
         if (pkg !in state.packages) return
+        lastEventAt = System.currentTimeMillis()
         // Offer cards fire bursts of events; scan once per burst.
         queueScan(SCAN_DELAY_MS)
         if (!polling) {
@@ -206,6 +215,35 @@ class TripReaderService : AccessibilityService() {
             // A card is known to be up but this read came too soon after the
             // last one: take it the moment Android allows, not 0.2–1.2 s later.
             if (cardUp && currentOffer == null && !ocr.isBusy) retrySoon()
+            else deferEventRead()
+        }
+    }
+
+    // When the last ride-app event came, and which one already got a deferred read.
+    private var lastEventAt = 0L
+    private var deferredEventAt = 0L
+
+    /**
+     * DiDi and Uber have no offer text, so the burst of events when a card
+     * appears is the only early sign of it. If that read was refused by
+     * Android's ~1/s screenshot limit, it's taken the moment the limit
+     * allows instead of at the next poll (the Dec 14, 2026 live test lost
+     * ~1 s there on most DiDi offers). Once per event, only with no popup
+     * up, and the poll is moved after it, so no read is added.
+     */
+    private fun deferEventRead() {
+        if (frontPackage != ReaderState.DIDI_DRIVER && frontPackage != ReaderState.UBER_DRIVER) return
+        if (currentOffer != null || lastEventAt == deferredEventAt) return
+        if (System.currentTimeMillis() - lastEventAt > EVENT_FRESH_MS) return
+        deferredEventAt = lastEventAt
+        val delay = ocr.msUntilReady + RETRY_SLACK_MS
+        if (debug) Log.d(TAG, "event read deferred $delay ms")
+        queueScan(delay)
+        if (inPoll) {
+            nextPollDelay = delay + POLL_MS
+        } else if (polling) {
+            handler.removeCallbacks(poll)
+            handler.postDelayed(poll, delay + POLL_MS)
         }
     }
 
@@ -251,6 +289,7 @@ class TripReaderService : AccessibilityService() {
             val failed = TripEvaluator.failed(offer, state.filters)
             // Picked once per offer, so later polls of it keep the same text.
             overlay.show(offer, failed, frontPackage, state.labelFor(failed.isEmpty()))
+            if (debug) Log.d(TAG, "popup shown $frontPackage fare=${offer.fare} failed=${failed.size}")
         }
     }
 
@@ -369,6 +408,7 @@ class TripReaderService : AccessibilityService() {
         private const val LOCK_NOTICE_EVERY_MS = 3 * 3_600_000L
         private const val MAX_FAST_RETRIES = 2
         private const val RETRY_SLACK_MS = 30L
+        private const val EVENT_FRESH_MS = 1000L
 
         // Small text that half-size OCR misreads: Rappi's distance chip,
         // inDrive's map chips.

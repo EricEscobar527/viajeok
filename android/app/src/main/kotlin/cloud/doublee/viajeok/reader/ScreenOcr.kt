@@ -113,18 +113,28 @@ class ScreenOcr(private val service: AccessibilityService, private val debug: Bo
                 if (lines.isEmpty()) ReadStats.noText++
                 onLines(lines)
             }
-            if (debug) saveForDebug(shot.full ?: shot.image)
+            val ocrStart = System.currentTimeMillis()
+            // Debug builds save the OCR input only after the result is out,
+            // so the saving never delays the popup or skews timings.
             recognize(shot.image, exclude?.let { toImage(it, shot.image, shot.scale) }) { lines ->
-                shot.image.recycle()
                 val full = shot.full
+                val firstMs = System.currentTimeMillis() - ocrStart
                 if (full == null || mine != generation || fullIf?.invoke(lines) != true) {
+                    if (debug) logTiming(firstMs, null)
+                    finish(lines)
+                    if (debug) saveForDebug(full ?: shot.image)
+                    shot.image.recycle()
                     full?.recycle()
-                    return@recognize finish(lines)
+                    return@recognize
                 }
+                shot.image.recycle()
                 if (debug) Log.d(TAG, "ocr full-size pass")
+                val fullStart = System.currentTimeMillis()
                 recognize(full, exclude?.let { toImage(it, full, 1) }) { fullLines ->
-                    full.recycle()
+                    if (debug) logTiming(firstMs, System.currentTimeMillis() - fullStart)
                     finish(fullLines)
+                    if (debug) saveForDebug(full)
+                    full.recycle()
                 }
             }
         }
@@ -164,6 +174,7 @@ class ScreenOcr(private val service: AccessibilityService, private val debug: Bo
             service.mainExecutor,
             object : AccessibilityService.TakeScreenshotCallback {
                 override fun onSuccess(shot: AccessibilityService.ScreenshotResult) {
+                    gotShotAt = System.currentTimeMillis()
                     val hw = Bitmap.wrapHardwareBuffer(shot.hardwareBuffer, shot.colorSpace)
                     shot.hardwareBuffer.close()
                     if (hw == null) {
@@ -202,6 +213,19 @@ class ScreenOcr(private val service: AccessibilityService, private val debug: Bo
                 }
             },
         )
+    }
+
+    // Debug timings of the last read: capture (request → Android's answer),
+    // prep (copy, crop, scale), OCR passes, and the whole read.
+    private var gotShotAt = 0L
+
+    private fun logTiming(firstMs: Long, fullMs: Long?) {
+        val end = System.currentTimeMillis()
+        val ocrMs = firstMs + (fullMs ?: 0)
+        val shotMs = gotShotAt - lastShotAt
+        val prepMs = end - gotShotAt - ocrMs
+        Log.d(TAG, "timing shot=${shotMs}ms prep=${prepMs}ms ocr=${firstMs}ms" +
+            (fullMs?.let { "+full=${it}ms" } ?: "") + " total=${end - lastShotAt}ms")
     }
 
     // Screen coordinates → the cropped, scaled image's coordinates.
