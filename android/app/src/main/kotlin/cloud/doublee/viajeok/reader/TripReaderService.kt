@@ -206,7 +206,7 @@ class TripReaderService : AccessibilityService() {
                     // poll. At most twice in a row, so a screen that only
                     // resembles an offer (a trip in progress) isn't read
                     // faster than usual for long.
-                    if (partial && currentOffer == null) retrySoon() else fastRetries = 0
+                    if (partial && noLiveOffer()) retrySoon() else fastRetries = 0
                 }
             }
         }
@@ -214,10 +214,19 @@ class TripReaderService : AccessibilityService() {
             if (debug) Log.v(TAG, "ocr not started (busy or too soon)")
             // A card is known to be up but this read came too soon after the
             // last one: take it the moment Android allows, not 0.2–1.2 s later.
-            if (cardUp && currentOffer == null && !ocr.isBusy) retrySoon()
+            if (cardUp && noLiveOffer() && !ocr.isBusy) retrySoon()
             else deferEventRead()
         }
     }
+
+    /**
+     * No popup, or only one already on its way out (its card was seen gone
+     * and [hide] is pending). Fast retries must not wait for that hide: in
+     * the Dec 14, 2026 live test, inDrive requests opened one after another
+     * lost 0.3–0.7 s each because the previous popup's 2.5 s counted as an
+     * offer still on screen.
+     */
+    private fun noLiveOffer() = currentOffer == null || hidePending
 
     // When the last ride-app event came, and which one already got a deferred read.
     private var lastEventAt = 0L
